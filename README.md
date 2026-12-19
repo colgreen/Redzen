@@ -1,154 +1,107 @@
 # Redzen
-A general purpose C# code library.
 
-Available in nuget form at [nuget.org/packages/Redzen/](https://www.nuget.org/packages/Redzen/)
+Redzen is a general-purpose .NET library written in C#. It includes pseudo-random number generators, distribution samplers, numerical routines, sorting algorithms, collections and streams. Many APIs work on `Span<T>`, so you can reuse buffers and process slices of an array without copying the data.
 
-Much of the code in Redzen began life in [SharpNEAT](../../../../colgreen/sharpneat) and other projects, and has found a new home in the Redzen library to allow for reuse of
-general purpose code.
+Much of the code started life in [SharpNEAT](https://github.com/colgreen/sharpneat) and other projects. Redzen brings it together for reuse, with an emphasis on clarity, testing, speed and memory efficiency.
 
-This project endeavours to provide code that is high quality, well tested, clean, performant, and memory efficient. 
+## Install
 
-In a source checkout, start with `memory/summary.md` for design notes, tests and open questions.
+Redzen currently targets .NET 8 (`net8.0`). To install [Redzen from NuGet](https://www.nuget.org/packages/Redzen), run this command in your project directory.
 
-## Redzen top level namespaces
+```sh
+dotnet add package Redzen
+```
 
-* Collections
-* IO
-* Linq
-* Numerics
-* Random
-* Sorting
-* Structures
+## Examples
+
+Each example runs on its own as `Program.cs` in a console project using C# 12 or later.
+
+### Choose an operation by weight
+
+Redzen's stream tests use a discrete distribution to choose the next operation. In this simplified example, a write is twice as likely as a read and six times as likely as a seek.
+
+```csharp
+using System;
+using Redzen.Numerics.Distributions;
+using Redzen.Random;
+
+var rng = RandomDefaults.CreateRandomSource(seed: 42);
+string[] operations = ["Write", "Read", "Seek"];
+var choices = new DiscreteDistribution<double>([6, 3, 1]);
+
+int index = choices.Sample(rng);
+Console.WriteLine(operations[index]); // Write
+```
+
+The constructor normalises the weights in place to give probabilities of 60%, 30% and 10%. By default, `Sample` returns a zero-based index. You can also supply your own integer labels when you construct the distribution.
+
+### Fill a buffer with Gaussian samples
+
+Use `sampler.Sample()` for a single draw or pass a span to fill it in one call.
+
+```csharp
+using System;
+using Redzen;
+using Redzen.Buffers;
+using Redzen.Numerics.Distributions;
+
+var sampler = GaussianDistributionSamplerFactory.CreateSampler<double>(
+    mean: 100, stdDev: 15, seed: 42);
+
+using var buffer = new RentedArray<double>(1_000);
+Span<double> samples = buffer.AsSpan();
+sampler.Sample(samples);
+
+MathSpan.MinMax(samples, out double min, out double max);
+Console.WriteLine($"Range {min:F2} to {max:F2}");
+```
+
+`MathSpan.MinMax` reads directly from the same buffer. The `using` declaration returns the array to the pool at the end of the scope.
+
+### Sort related arrays together
+
+Each reading has a time, a sensor ID and a value. `TimSort.Sort` sorts the times in place and moves the corresponding IDs and values with them.
+
+```csharp
+using System;
+using Redzen.Sorting;
+
+int[] times = [30, 10, 30];
+string[] sensors = ["A", "B", "C"];
+int[] values = [18, 21, 19];
+
+TimSort.Sort<int, string, int>(times, sensors, values);
+
+Console.WriteLine(string.Join(", ", times));   // 10, 30, 30
+Console.WriteLine(string.Join(", ", sensors)); // B, A, C
+Console.WriteLine(string.Join(", ", values));  // 21, 18, 19
+```
+
+The sort is stable. A and C both reported at time 30, so their readings keep their original order.
 
 ## Redzen project map
 
-* **Collections**
-  * *IntStack*
-    * A stack of int32 values. A simpler alternative to Stack\<int\> that provides additional Poke() and TryPoke() methods. Optimised for stacks of Int32.
-  * *LightweightList*
-    * A simpler alternative to List<T> that provides an AsSpan() method for efficient access to the internal array element.
-  * *LightweightStack*
-    * A simpler alternative to Stack\<T\> that provides additional Poke() and TryPoke() methods.
-    
-* **IO**
-  * *Base64EncodingOutputStream*
-    * Base64 stream encoder.
-  * *FileByteArray*
-    * Presents a 'byte array' backed by a file on disk.
-  * *MemoryBlockStream*
-    * A memory backed stream that stores byte data in blocks, this gives improved performance over System.IO.MemoryStream in some circumstances.
-  * *NonClosingStreamWrapper*
-    * Wraps a stream and prevents calls to Close() and Dispose() from being made on it.
-  * *StreamHelper*
-    * General purpose helper methods for working with streams.
-    
-* **Linq**
-  * *EnumerableUtils*
-    * Utility methods related to LINQ and IEnumerable.
-    
-* **Numerics**
-  * **Distributions**
-    * **Double**    
-      * *BoxMullerGaussian*
-        * Static methods for taking samples from Gaussian distributions using the Box-Muller transform.
-      * *BoxMullerGaussianSampler*
-        * A Gaussian distribution sampler based on the Box-Muller transform.
-      * *BoxMullerGaussianStatelessSampler*
-        * A stateless Gaussian distribution sampler based on the Box-Muller transform.
-      * *UniformDistribution*
-        * Static methods for taking samples from uniform distributions.
-      * *UniformDistributionSampler*
-        * A uniform distribution sampler.
-      * *UniformDistributionStatelessSampler*
-        * A stateless uniform distribution sampler.
-      * *ZigguratGaussian*
-        * Static methods for taking samples from Gaussian distributions using the Ziggurat algorithm.
-      * *ZigguratGaussianSampler*
-        * A Gaussian distribution sampler based on the Ziggurat algorithm.
-      * *ZigguratGaussianStatelessSampler*
-        * A stateless Gaussian distribution sampler based on the Ziggurat algorithm.
-    * **Float**    
-      * *BoxMullerGaussian*
-        * Static methods for taking samples from Gaussian distributions using the Box-Muller transform.
-      * *BoxMullerGaussianSampler*
-        * A Gaussian distribution sampler based on the Box-Muller transform.
-      * *BoxMullerGaussianStatelessSampler*
-        * A stateless Gaussian distribution sampler based on the Box-Muller transform.
-      * *UniformDistribution*
-        * Static methods for taking samples from uniform distributions.
-      * *UniformDistributionSampler*
-        * A uniform distribution sampler.
-      * *UniformDistributionStatelessSampler*
-        * A stateless uniform distribution sampler.
-      * *ZigguratGaussian*
-        * Static methods for taking samples from Gaussian distributions using the Ziggurat algorithm.
-      * *ZigguratGaussianSampler*
-        * A Gaussian distribution sampler based on the Ziggurat algorithm.
-      * *ZigguratGaussianStatelessSampler*
-        * A stateless Gaussian distribution sampler based on the Ziggurat algorithm.
+| Namespace | What you can do |
+| --- | --- |
+| `Redzen.Random` | Choose an `IRandomSource` such as `Xoshiro256StarStarRandom` (the default) or `WyRandom`. |
+| `Redzen.Numerics.Distributions` | Draw weighted outcomes or create uniform and Gaussian samplers. The `.Float` and `.Double` namespaces include Ziggurat and Box–Muller Gaussian samplers. |
+| `Redzen.Sorting` | Sort keys with up to two value spans using `TimSort.Sort`. `IntroSort.Sort` takes two value spans. |
+| `Redzen` | Sum values with `MathSpan.Sum`, shuffle with `SpanUtils.Shuffle` or search with `SearchUtils.BinarySearch`. |
+| `Redzen.Numerics` | Round up with a probability equal to the fractional part. For example, `NumericsUtils.StochasticRound` rounds 2.25 up 25% of the time. |
+| `Redzen.Buffers` | Rent an array and access a span of the requested length with `RentedArray<T>`. |
+| `Redzen.Collections` | Edit list items via `LightweightList<T>.AsSpan()` or replace the top item with `LightweightStack<T>.Poke`. |
+| `Redzen.Structures` | Keep the latest items in a `CircularBuffer<T>` or track a rolling mean with `CircularBufferWithStats<T>`. |
+| `Redzen.Structures.Compact` | Store consecutive integers as bitmaps with `CompactIntegerList`. |
+| `Redzen.Linq` | Visit an integer range in random order with `EnumerableUtils.RangeRandomOrder`. |
+| `Redzen.IO` | Grow a stream in blocks with `MemoryBlockStream` or keep an underlying stream open with `NonClosingStream`. |
 
-* **Random**
-  * *DefaultRandomSeedSource*
-    * A default source of seed values for use by pseudo-random number generators (PRNGs).
-  * *RandomDefaults*
-    * Provides a means of creating default implementations of IRandomSource, and also a standard way of generating seed values for PRNGs generally.
-  * *Splitmix64Rng*
-    * Splitmix64 Pseudo Random Number Generator (PRNG).
-  * *WyRandom*
-    * wyrand pseudo-random number generator. Uses the wyrand PRNG defined at https://github.com/wangyi-fudan/wyhash.
-  * *XorShiftRandom*
-    * xor-shift pseudo random number generator (PRNG) devised by George Marsaglia.
-  * *Xoshiro256PlusPlusRandom*
-    * xoshiro256+ (xor, shift, rotate) pseudo-random number generator (PRNG).
-  * *Xoshiro256PlusRandom*
-    * xoshiro256++ (xor, shift, rotate) pseudo-random number generator (PRNG).
-  * *Xoshiro256StarStarRandom*
-    * xoshiro256** (xor, shift, rotate) pseudo-random number generator (PRNG).
-  * *Xoshiro512StarStarRandom*
-    * xoshiro512** (xor, shift, rotate) pseudo-random number generator (PRNG).
+## Build and test
 
-* **Sorting**
-  * *IntroSort\<K, V, W\>*
-    * For sorting an array of key values, and two additional arrays based on the array of keys.
-  * *SortUtils*
-    * Helper methods related to sorting.
-  * *TimSort\<T\>*
-    * A timsort implementation.
-  * *TimSort\<K,V\>*
-    * A timsort implementation. This version accepts a secondary values array, the elements of which are repositioned in-line with their associated key values.
-  * *TimSort\<K,V,W\>*
-    * A timsort implementation. This version accepts two secondary values arrays, the elements of which are repositioned in-line with their associated key values.
+With an SDK that targets .NET 8 and the .NET 8 runtime installed, run these commands from the [repository root](https://github.com/colgreen/Redzen).
 
-* **Structures**
-  * **Compact**
-    * *CompactIntegerList*
-      * A compact list of sequential integer values.
-    * *FixedPointDecimal*
-      * A fixed point decimal data type that uses Int32 for its underlying state, i.e. 4 bytes versus the native decimal's 16 bytes.
-  * *BoolArray*
-    * A leaner faster alternative to System.Collections.BitArray.
-  * *CircularBuffer\<T\>*
-    * A generic circular buffer of items of type T. 
-  * *CircularBufferWithStats*
-    * A circular buffer of double precision floating point values, that maintains a sum of the contained values, and therefore also the arithmetic mean.
-  * *Int32Sequence*
-    * Conveniently encapsulates a single Int32, which is incremented to produce new IDs.
-  * *KeyedCircularBuffer\<K,V\>*
-    *  A generic circular buffer of KeyValuePairs. The values are retrievable by their key.
+```sh
+dotnet build Redzen.sln -c Release
+dotnet test Redzen.Tests/Redzen.Tests.csproj -c Release --no-build
+```
 
-* **Miscellany / Root Namespace**
-* *FloatUtils*
-  * Static utility methods for `IBinaryFloatingPointIeee754<T>` types.
-* *MathSpan*
-  * Math utility methods for working with spans.
-* *MathUtils*
-  * Math utility methods.
-* *PrimeUtils*
-  * Utility methods related to prime numbers.
-* *SearchUtils*
-  * Helper methods related to binary search.
-* *SpanUtils*
-  * Span static utility methods.
-* *VariableUtils*
-    * General purpose helper methods.
-  
+For design notes, tests and open questions, start with `memory/summary.md` in the source checkout.
