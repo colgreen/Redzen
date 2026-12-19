@@ -21,15 +21,19 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Attribution
+Scope and attribution
 
-The 2026 notice covers the original Lode Working materials by Colin Green.
-The 2024 notice covers material adapted from FJ Zeit's Lode Coding prompt.
-Both use the MIT terms above.
-Lode Working does not claim ownership of the Lode Coding project, method,
-or preexisting materials.
+This licence covers the Lode Working materials distributed with it,
+including the shared instructions in lode-working.md.
 
-Lode Coding
+Adopting Lode Working does not change the licensing of the host
+project or its contents, including the project knowledge accumulated
+through its use.
+
+Lode Working by Colin Green
+https://github.com/colgreen/lode-working
+
+Lode Working builds on Lode Coding by FJ Zeit and incorporates
+material adapted from its original system prompt.
+
 https://github.com/fjzeit/lode
-https://github.com/fjzeit/lode/blob/main/prompts/SystemPrompt.txt
-https://github.com/fjzeit/lode/blob/main/LICENSE

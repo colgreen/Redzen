@@ -20,9 +20,13 @@ The large-file branch allocates 16,384 bytes but passes the full requested lengt
 
 ## Two Base64 formats
 
-[Base64EncodingOutputStream](../Redzen/IO/Base64EncodingOutputStream.cs) writes ordinary Base64 characters as single bytes. Only ASCII and UTF-8 are accepted. It combines three input bytes into four characters, holding back one or two bytes across writes. `Flush` forwards to the inner stream because more input could complete the group. Disposal calls `FlushComplete` to write padding and leaves the inner stream open by default. Explicit zeroes in the last group matter because [SkipLocalsInit](../Redzen/AssemblyAttributes.cs) applies to stack storage.
+[Base64EncodingOutputStream](../Redzen/IO/Base64EncodingOutputStream.cs) accepts ASCII or UTF-8 and emits four characters per three input bytes. It can hold back one or two bytes across writes.
 
-The [encoder fuzzer](../Redzen.Tests/IO/Base64EncodingOutputStreamFuzzerTests.cs) compares whole and fragmented writes with `Convert.ToBase64String`, disposing once before reading the result. **Repeat disposal is uncovered.** Writing one byte to a fresh UTF-8 encoder over a memory stream left the inner length at 0 after flushing, 4 after disposal and 8 after disposing again. The pending count remains set and disposal calls `FlushComplete` again. This can append a second padded group.
+**Why flushing leaves a partial group open.** Write the byte for `M` and call `Flush`. The call reaches the inner stream, but the encoder still holds `M`. A later write of `an` completes `Man` and produces `TWFu`. Disposing after just `M` calls `FlushComplete` and produces `TQ==` instead. The inner stream stays open by default. The encoder explicitly zeroes unused bytes in the last group because [SkipLocalsInit](../Redzen/AssemblyAttributes.cs) applies to stack storage.
+
+The [encoder fuzzer](../Redzen.Tests/IO/Base64EncodingOutputStreamFuzzerTests.cs) compares whole and fragmented writes with `Convert.ToBase64String`. It reads the result after one disposal, leaving intermediate flushes and repeated disposal untested.
+
+**Repeated disposal can append a second padded group.** With a fresh UTF-8 encoder over a memory stream, writing `M` and flushing left the inner length at 0 bytes. Disposing once raised it to 4 and disposing again to 8 (`TQ==TQ==`). The pending count remains set, so the second disposal calls `FlushComplete` with the same byte.
 
 [Base64Utils](../Redzen/IO/Base64Utils.cs) stores integers. It writes a 7-bit encoded count followed by that many 7-bit encoded integers, then converts only the written bytes to Base64. An empty list is `AA==`. The [round-trip tests](../Redzen.Tests/IO/Base64UtilsTests.cs) cover empty input, integer extremes and lengths around changes in count width.
 

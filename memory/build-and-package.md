@@ -2,7 +2,7 @@
 
 The [solution](../Redzen.sln) builds three .NET 8 projects. The tests and benchmarks both reference the library. Only [Redzen.csproj](../Redzen/Redzen.csproj) produces a package. Its version is 16.0.0. Commit `4db637c` records the move to a new major version because the target framework changed. This describes the checkout, without assuming a particular release is live on NuGet.
 
-The library enables nullable annotations, unsafe code, XML documentation and recommended analysis. StyleCop is a private build dependency. The README serves both as the [source catalogue](../README.md#redzen-project-map) and as the package readme. Its link to the Lode is for source checkouts. Building the library creates a local package under `Redzen/bin/<configuration>/`.
+The library enables nullable annotations, unsafe code, XML documentation and recommended analysis. StyleCop is a private build dependency. The README serves both as the [source catalogue](../README.md#redzen-project-map) and as the package readme. The package omits `memory/summary.md`, so the README gives its path in plain text. In a checkout, [AGENTS.md](../AGENTS.md) links directly to the summary. Building the library creates a local package under `Redzen/bin/<configuration>/`.
 
 ## How to check a change
 

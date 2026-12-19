@@ -8,8 +8,7 @@ general purpose code.
 
 This project endeavours to provide code that is high quality, well tested, clean, performant, and memory efficient. 
 
-
-For maintainers, the [project summary](memory/summary.md) links to design notes, tests and open questions.
+In a source checkout, start with `memory/summary.md` for design notes, tests and open questions.
 
 ## Redzen top level namespaces
 
