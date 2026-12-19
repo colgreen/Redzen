@@ -3,6 +3,10 @@
 ###############################################################################
 * text=auto
 
+# Keep the shared Lode Working files identical to their source on checkout.
+/lode-working.md text eol=lf
+/lode-working.LICENSE text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #
