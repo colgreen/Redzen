@@ -21,6 +21,70 @@ public class HistogramDataTests
     }
 
     [Fact]
+    public void BinEdgesAgreeWithCountsAndLookup()
+    {
+        var values = new List<double> { 0, 1 };
+        for(int i=1; i < 10; i++)
+        {
+            double edge = i / 10.0;
+            values.Add(Math.BitDecrement(edge));
+            values.Add(edge);
+            values.Add(Math.BitIncrement(edge));
+        }
+
+        using var data = HistogramData.BuildHistogramData(values.ToArray(), 10);
+        Span<HistogramBin> bins = data.GetBinSpan();
+        for(int i=0; i < bins.Length; i++)
+        {
+            Assert.Equal(i / 10.0, bins[i].LowerBound);
+            Assert.Equal((i + 1) / 10.0, bins[i].UpperBound);
+            Assert.Equal(i == 0 ? 2 : 3, bins[i].Frequency);
+            Assert.Equal(i, data.LookupBinIndex(bins[i].LowerBound));
+            Assert.Equal(i, data.LookupBinIndex(Math.BitDecrement(bins[i].UpperBound)));
+        }
+
+        Assert.Equal(9, data.LookupBinIndex(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => data.LookupBinIndex(Math.BitDecrement(0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => data.LookupBinIndex(Math.BitIncrement(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => data.LookupBinIndex(double.NaN));
+    }
+
+    [Fact]
+    public void ConstantSeriesUsesOneInclusiveBin()
+    {
+        using var data = HistogramData.BuildHistogramData([4, 4], 2);
+        Assert.Equal(1, data.BinCount);
+        Assert.Equal(0, data.LookupBinIndex(4));
+        Assert.Equal(2, data.GetBinSpan()[0].Frequency);
+    }
+
+    [Fact]
+    public void WideFiniteRange()
+    {
+        using var data = HistogramData.BuildHistogramData(
+            [double.MinValue, -1, 0, 1, double.MaxValue], 2);
+        Assert.Equal(double.MaxValue, data.Increment);
+        Assert.Equal(0, data.GetBinSpan()[0].UpperBound);
+        Assert.Equal(2, data.GetBinSpan()[0].Frequency);
+        Assert.Equal(3, data.GetBinSpan()[1].Frequency);
+        Assert.Equal(0, data.LookupBinIndex(-1));
+        Assert.Equal(1, data.LookupBinIndex(0));
+        Assert.Equal(1, data.LookupBinIndex(double.MaxValue));
+    }
+
+    [Fact]
+    public void RejectInvalidInputBeforeCounting()
+    {
+        Assert.Throws<ArgumentException>(() => HistogramData.BuildHistogramData([]));
+        Assert.Throws<ArgumentException>(() => HistogramData.BuildHistogramData([1, double.NaN, 2], 2));
+        Assert.Throws<ArgumentException>(() => HistogramData.BuildHistogramData([1, double.NegativeInfinity], 2));
+        Assert.Throws<ArgumentException>(() => HistogramData.BuildHistogramData([double.PositiveInfinity], 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HistogramData.BuildHistogramData([4], -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HistogramData.BuildHistogramData([0, 1], 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HistogramData.BuildHistogramData([0, double.Epsilon], 2));
+    }
+
+    [Fact]
     public void EachBuildStartsWithEmptyCounters()
     {
         double[] values = [0, 0.25, 0.5, 0.75, 1];

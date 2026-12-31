@@ -4,7 +4,7 @@
 
 [HistogramData.BuildHistogramData](../Redzen/Numerics/HistogramData.cs) takes a non-empty span of doubles. One overload chooses a bin count using the Rice rule. The other takes a count. [MathSpan.MinMax](../Redzen/MathSpan.cs) establishes the range. The usual bins have an inclusive lower bound and exclusive upper bound, except that the last includes the maximum. A constant series gets one bin with increment zero.
 
-Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a frequency. The builder returns a temporary integer array to the pool in `finally`. The result retains a separate rented bin array. Its `GetBinSpan()` covers only `BinCount` entries. Dispose the result once the span is no longer in use. Commit `0ca782f` records the allocation rationale for pooling.
+Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a frequency. The builder returns temporary [rented counters](../Redzen/Buffers/RentedArray.cs) to the pool on leaving the method. The result retains a separate rented bin array. Its `GetBinSpan()` covers only `BinCount` entries. Dispose the result once the span is no longer in use. Commit `0ca782f` records the allocation rationale for pooling.
 
 **.NET 8 checks before batch 3**
 
@@ -18,13 +18,15 @@ Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a fre
 
 ### Bin boundaries and lifetime
 
-The 2026-12-31 review reproduced all three cases above. Further .NET 8 checks found these separate problems.
+The 2026-12-31 review reproduced all three cases above. Further .NET 8 checks found the following problems before the fixes.
 
 - In a fresh process, construct and dispose a two-bin histogram for `[0,1]` three times on the same thread. The counts were `[1,1]`, `[2,2]` and `[3,3]`. No explicit pool manipulation was needed. Fully enumerating [RangeRandomOrder](collections-and-structures.md#rented-arrays-and-random-enumeration) with start 10, count 2 and seed 42 just before the next construction gave `[12,12]`. Start −10 led to `ArgumentOutOfRangeException` for a negative frequency. Both methods use the same pool. A regression should control the counter state as well as exercising repeated calls.
 - For the automatic bin count, try one 1 and otherwise zeroes, with clean counters. At lengths 64, 125 and 1,000 the counts were 7, 9 and 19. The intended expression `2 × ∛n` is exactly 8, 10 and 20 respectively. The cast truncates a slightly low `Math.Pow` result. Test perfect cubes separately from deciding how to round other sizes.
 - After clearing the counters, build ten bins from `[0, 0.6, 1]`. Both counting and lookup put 0.6 in bin **5**, whose exclusive upper bound is 0.6. Bin **6** starts at 0.6. The last upper bound is 0.9999999999999999. Bounds use repeated addition while indexing uses division. Clamping the maximum alone leaves this mismatch. Check each published boundary and its representable neighbours.
 - Two bins from `[0, double.Epsilon]` or `[-double.MaxValue, double.MaxValue]` throw `IndexOutOfRangeException`. The increment underflows to zero or the range overflows. A count of zero also fails inside indexing for `[1,2]`, while constant input accepts even a negative count. Decide how to handle unrepresentable intervals, non-finite values and invalid counts before indexing.
-- Before batch 3, `Dispose` returned the same array on every call. In an isolated process, build a one-bin histogram for 1 and dispose it twice. Build two more for 2 then 3, keeping both live. The first still had `Min == 2` but its bin lower bound changed to 3. The spans overlapped. Batch 3 now detaches the array with `Interlocked.Exchange` and returns it once. A later `GetBinSpan()` throws. Callers must stop using any existing span before disposal. See also [rental ownership](collections-and-structures.md#rented-arrays-and-random-enumeration). Reuse depends on pool state.
+- Previously `Dispose` returned the same array on every call. In an isolated process, build a one-bin histogram for 1 and dispose it twice. Build two more for 2 then 3, keeping both live. The first still had `Min == 2` but its bin lower bound changed to 3. The spans overlapped. Batch 3 now detaches the array with `Interlocked.Exchange` and returns it once. A later `GetBinSpan()` throws. Callers must stop using any existing span before disposal. See also [rental ownership](collections-and-structures.md#rented-arrays-and-random-enumeration). Reuse depends on pool state.
+
+**Batch 3 boundaries.** Both paths now use the same published edges. A direct division picks the candidate bin. If rounding or overflow puts the sample outside it, search for the first strictly greater upper bound. The maximum always uses the final bin, including a constant series. Ten bins over [0,1] now put 0.6 in bin 6. Tests include representable neighbours, invalid input and two bins spanning the finite double range. Empty or non-finite samples, non-positive counts and a width that underflows to zero on non-constant data are rejected. Rounded boundaries can coincide. Both lookup and span access require a live histogram.
 
 ## How the numerical helpers fit together
 

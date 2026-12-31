@@ -1,11 +1,12 @@
 ﻿// This file is part of the Redzen code library; Copyright Colin D. Green.
 // See LICENSE.txt for details.
 using System.Buffers;
+using Redzen.Buffers;
 
 namespace Redzen.Numerics;
 
 /// <summary>
-/// Histogram data. Frequency counts arranged into bins..
+/// Histogram data. Frequency counts arranged into bins.
 /// </summary>
 public sealed class HistogramData : IDisposable
 {
@@ -27,7 +28,7 @@ public sealed class HistogramData : IDisposable
     public double Max { get; }
 
     /// <summary>
-    /// The range of a single category bucket.
+    /// The nominal bin width. Rounded bin boundaries can coincide. A constant series has width zero.
     /// </summary>
     public double Increment { get; }
 
@@ -43,7 +44,7 @@ public sealed class HistogramData : IDisposable
         {
             throw new ArgumentOutOfRangeException(
                 nameof(binCount),
-                $"Value must be greater than or equal to the length of the {nameof(binArr)} array.");
+                $"Value must be less than or equal to the length of the {nameof(binArr)} array.");
         }
 
         BinCount = binCount;
@@ -70,16 +71,41 @@ public sealed class HistogramData : IDisposable
     /// Lookup the index of the histogram bin that the given value falls within.
     /// </summary>
     /// <param name="x">The value to obtain a bin index for.</param>
-    /// <returns>An histogram bin index.</returns>
-    /// <remarks>
-    /// Throws an exception if x is outside the range of represented by the histogram's bins.
-    /// </remarks>
+    /// <returns>The index of the bin containing x. The last bin includes the maximum.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is NaN or outside the histogram range.</exception>
+    /// <exception cref="ObjectDisposedException">The histogram has been disposed.</exception>
     public int LookupBinIndex(double x)
     {
-        if(x < Min || x > Max)
+        if(!(x >= Min && x <= Max))
             throw new ArgumentOutOfRangeException(nameof(x), "Value is outside the range represented by the distribution data.");
 
-        return (int)((x - Min) / Increment);
+        return FindBin(x, Min, Max, Increment, GetBinSpan());
+    }
+
+    private static int FindBin(
+        double x, double min, double max, double increment,
+        ReadOnlySpan<HistogramBin> bins)
+    {
+        if(x == max)
+            return bins.Length - 1;
+
+        // Division normally identifies the bin directly. Check against the published bounds
+        // because rounding can shift a sample across a boundary, and x - min can overflow.
+        int idx = (int)((x - min) / increment);
+        if((uint)idx < (uint)bins.Length && x >= bins[idx].LowerBound && x < bins[idx].UpperBound)
+            return idx;
+
+        // Find the first upper bound strictly above x, even if some bounds coincide.
+        int lo = 0, hi = bins.Length - 1;
+        while(lo < hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            if(x < bins[mid].UpperBound)
+                hi = mid;
+            else
+                lo = mid + 1;
+        }
+        return lo;
     }
 
     /// <inheritdoc/>
@@ -94,7 +120,7 @@ public sealed class HistogramData : IDisposable
     /// Calculate histogram data for the provided span of values, and a histogram bin count calculated using the Rice
     /// rule (see http://en.wikipedia.org/wiki/Histogram).
     /// </summary>
-    /// <param name="vals">The values to calculate a histogram for.</param>
+    /// <param name="vals">A non-empty span of finite values.</param>
     /// <returns>A new instance of <see cref="HistogramData"/>.</returns>
     public static HistogramData BuildHistogramData(
         Span<double> vals)
@@ -108,15 +134,22 @@ public sealed class HistogramData : IDisposable
     /// <summary>
     /// Calculate histogram data for the provided span of values, and the specified number of histogram bins.
     /// </summary>
-    /// <param name="vals">The values to calculate a histogram for.</param>
-    /// <param name="binCount">The number of histogram bins to use.</param>
+    /// <param name="vals">A non-empty span of finite values.</param>
+    /// <param name="binCount">A positive bin count. A constant series uses a single bin.</param>
     /// <returns>A new instance of <see cref="HistogramData"/>.</returns>
+    /// <exception cref="ArgumentException">The data is empty or contains non-finite values.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The bin count is non-positive or the bin width underflows.</exception>
     public static HistogramData BuildHistogramData(
         Span<double> vals,
         int binCount)
     {
-        // Determine the minimum and maximum values in the provided values.
+        if(vals.IsEmpty)
+            throw new ArgumentException("At least one value is required.", nameof(vals));
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(binCount);
         MathSpan.MinMax(vals, out double min, out double max);
+        if(!double.IsFinite(min) || !double.IsFinite(max) || vals.Contains(double.NaN))
+            throw new ArgumentException("Histogram values must be finite.", nameof(vals));
 
         // Note. each bin's range has interval [low,high), i.e. samples exactly equal to 'high' will fall
         // into the next highest bin. Except for the last bin which has interval [low, high].
@@ -135,50 +168,43 @@ public sealed class HistogramData : IDisposable
                 0.0);
         }
 
-        // Alloc an array of histogram bin frequencies.
-        int[] frequencyArr = ArrayPool<int>.Shared.Rent(binCount);
+        double incr = double.IsFinite(range) ? range / binCount : (max / binCount) - (min / binCount);
+        if(incr == 0)
+            throw new ArgumentOutOfRangeException(nameof(binCount), "The bin width is too small to represent.");
 
+        using var frequencies = new RentedArray<int>(binCount);
+        var frequencySpan = frequencies.AsSpan();
+        frequencySpan.Clear();
+
+        binArr = ArrayPool<HistogramBin>.Shared.Rent(binCount);
         try
         {
-            // For extra safety, get a span of the correct length, as the rented array will usually be longer than
-            // the required length.
-            var frequencySpan = frequencyArr.AsSpan(0, binCount);
-            frequencySpan.Clear();
-
-            double incr = range / binCount;
-
-            // Loop values; for each one, increment the relevant bin's frequency/count.
-            for(int i = 0; i < vals.Length; i++)
+            // Calculate each internal boundary from its position, avoiding accumulated rounding error.
+            var bins = binArr.AsSpan(0, binCount);
+            double lower = min;
+            for(int i=1; i < binCount; i++)
             {
-                // Determine which bin the value falls within.
-                int binIdx = (int)((vals[i] - min) / incr);
-
-                // Values that equal max, are placed into the last bin.
-                if(binIdx == binCount) binIdx--;
-
-                frequencySpan[binIdx]++;
+                double t = (double)i / binCount;
+                double upper = double.IsFinite(range)
+                    ? min + (range * t)
+                    : (min * (1.0 - t)) + (max * t);
+                bins[i - 1] = new HistogramBin(lower, upper, 0);
+                lower = upper;
             }
+            bins[^1] = new HistogramBin(lower, max, 0);
 
-            // Rent an array of HistogramBin structs, and populate it with histogram data.
-            binArr = ArrayPool<HistogramBin>.Shared.Rent(binCount);
+            foreach(double x in vals)
+                frequencySpan[FindBin(x, min, max, incr, bins)]++;
 
-            double lowerBound = min;
-            for(int i=0; i < binCount; i++, lowerBound += incr)
-            {
-                binArr[i] = new HistogramBin(
-                    lowerBound,
-                    upperBound: lowerBound + incr,
-                    frequencySpan[i]);
-            }
+            for(int i=0; i < binCount; i++)
+                bins[i] = new HistogramBin(bins[i].LowerBound, bins[i].UpperBound, frequencySpan[i]);
 
-            return new HistogramData(
-                binArr, binCount,
-                min, max, incr);
+            return new HistogramData(binArr, binCount, min, max, incr);
         }
-        finally
+        catch
         {
-            // Return the temporary rented array.
-            ArrayPool<int>.Shared.Return(frequencyArr);
+            ArrayPool<HistogramBin>.Shared.Return(binArr);
+            throw;
         }
     }
 }
