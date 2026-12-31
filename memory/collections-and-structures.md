@@ -8,9 +8,9 @@ A span still points to its original storage if the list resizes. Reacquire it af
 
 **Count boundary.** Batch 5 accepts `count == items.Length` as documented by `SetInternalArray`. Previously both length 2 with count 2 and length zero with count zero threw. [LightweightListTests](../Redzen.Tests/Collections/LightweightListTests.cs) checks full and partial backing arrays, growth and unchanged storage after rejection of negative or excessive counts.
 
-**Other .NET 8 boundaries.** On a `LightweightList<object>`, `SetInternalArray(new string[] { "a", "b" }, 1)` succeeds through array covariance. `AsSpan()` then throws `ArrayTypeMismatchException`, as does `Add(2)`, which leaves `Count` at 2. Rejecting incompatible backing arrays up front would prevent publishing a count for a failed write. Check both setters. The separate test expecting `AsSpan(0)` to throw on an empty list is explicit.
+**Owner decision · 31 December 2026.** Both setters now reject covariant reference arrays with `ArgumentException` before changing the list. Previously a `string[]` backing a `LightweightList<object>` allowed reads but `AsSpan()` failed. `Add(2)` increased the count before throwing. With ["a","b","c"] and count 2, `Insert(0, 3)` left ["a","a"] live. Early rejection preserves the supplied storage and avoids a type check on every insertion.
 
-There is also a loss of live data. With a three-string backing array `["a","b","c"]` and count 2, `Insert(0, 3)` on the object list shifted the entries before throwing. The list now held `["a","a"]`. Check both contents and count after rejection. On a separate one-item list, `AsSpan(1, 1)` and `RemoveRange(1, 1)` threw `AggregateException` for an invalid range. Review exception compatibility before standardising these checks.
+On a one-item list, `AsSpan(1, 1)` and `RemoveRange(1, 1)` threw `AggregateException` for an invalid range. Review exception compatibility before standardising these checks.
 
 [SearchUtils.BinarySearch](../Redzen/SearchUtils.cs) on a subrange returns the complement of the end of the **range** for a high miss. Searching `[1,2,3,4]` at index 1, length 1 for 10 returned `~2`. Its XML describes `~list.Count`. Invalid ranges lack consistent validation, for example length −1 at index 1 returned `~1`. Preserve the distinction between whole-list and subrange insertion positions.
 

@@ -400,6 +400,30 @@ public class LightweightListTests
         Assert.Equal([42], list);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectCovariantBackingArrayBeforeChangingTheList(bool explicitCount)
+    {
+        object[] original = ["keep", null!, null!];
+        var list = new LightweightList<object>();
+        list.SetInternalArray(original, 1);
+
+        string[] strings = ["a", "b", "c"];
+        if(explicitCount)
+            Assert.Throws<ArgumentException>(() => list.SetInternalArray(strings, 2));
+        else
+            Assert.Throws<ArgumentException>(() => list.SetInternalArray(strings));
+
+        Assert.Same(original, list.GetInternalArray());
+        Assert.Equal(1, list.Count);
+        Assert.Equal("keep", list.AsSpan()[0]);
+        list.Add(2);
+        list.Insert(0, 3);
+        Assert.Equal([3, "keep", 2], original);
+        Assert.Equal(["a", "b", "c"], strings);
+    }
+
     [Fact]
     public void SetInternalArray_WithCount()
     {

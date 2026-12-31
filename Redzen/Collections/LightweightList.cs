@@ -307,10 +307,11 @@ public sealed class LightweightList<T> : IEnumerable<T>
     /// Sets the internal items array that the list is wrapping.
     /// </summary>
     /// <param name="items">An array to be used as the list's internal data items array.</param>
+    /// <exception cref="ArgumentException">A reference-type array has a more specific element type than <typeparamref name="T"/>.</exception>
     public void SetInternalArray(T[] items)
     {
-        _items = items ?? throw new ArgumentNullException(nameof(items));
-        _size = items.Length;
+        ArgumentNullException.ThrowIfNull(items);
+        SetInternalArray(items, items.Length);
     }
 
     /// <summary>
@@ -318,6 +319,7 @@ public sealed class LightweightList<T> : IEnumerable<T>
     /// </summary>
     /// <param name="items">An array to be used as the list's internal data items array.</param>
     /// <param name="count">The new list count. Must be less than or equal to the length of <paramref name="items"/>.</param>
+    /// <exception cref="ArgumentException">A reference-type array has a more specific element type than <typeparamref name="T"/>.</exception>
     public void SetInternalArray(T[] items, int count)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -325,6 +327,10 @@ public sealed class LightweightList<T> : IEnumerable<T>
         // Note. the cast to uint is a trick to allow checking of both the high and low bounds of index
         // with a single comparison.
         if((uint)count > (uint)items.Length) throw new ArgumentOutOfRangeException(nameof(count));
+
+        // A covariant array cannot back a writable Span<T> or accept every valid T.
+        if(!typeof(T).IsValueType && items.GetType() != typeof(T[]))
+            throw new ArgumentException("The array element type must match the list element type.", nameof(items));
 
         _items = items;
         _size = count;
