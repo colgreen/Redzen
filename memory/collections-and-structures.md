@@ -24,7 +24,7 @@ There is also a loss of live data. With a three-string backing array `["a","b","
 
 [EnumerableUtils.RangeRandomOrder](../Redzen/Linq/EnumerableUtils.cs) rents a range of integers when enumeration starts. It picks a remaining index via [IRandomSource](../Redzen/Random/IRandomSource.cs), fills that slot with the last remaining value and yields the picked value. This omits half of a Fisher–Yates swap because the yielded item is no longer needed. The iterator returns the array in `finally` on completion or disposal.
 
-**Open empty range.** The guard accepts count zero. The final `yield return arr[0]` is unconditional. Enumerating `RangeRandomOrder(10, 0, RandomDefaults.CreateRandomSource(0))` threw `IndexOutOfRangeException` on .NET 8. [EnumerableUtilsTests](../Redzen.Tests/Linq/EnumerableUtilsTests.cs) uses random counts that can include zero, but its helper calls `Min` and `Max` even for an empty result. There is no explicit expectation for zero. A random test can therefore fail intermittently.
+**Empty range.** At count zero the final `yield return arr[0]` previously threw. Batch 5 returns before renting. [EnumerableUtilsTests](../Redzen.Tests/Linq/EnumerableUtilsTests.cs) checks that empty and singleton ranges consume no draws at 10 and both integer extremes. The shared check skips `Min` and `Max` for empty results, which the random tests can also generate. Negative counts and overflowing ranges still throw during enumeration.
 
 ## Fixed capacity and IDs
 

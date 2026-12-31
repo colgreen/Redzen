@@ -7,6 +7,29 @@ namespace Redzen.Linq;
 public class EnumerableUtilsTests
 {
     [Theory]
+    [InlineData(10)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void EmptyAndSingletonRangesDoNotDraw(int start)
+    {
+        var rng = RandomDefaults.CreateRandomSource(42);
+        var empty = EnumerableUtils.RangeRandomOrder(start, 0, rng).ToArray();
+        AssertBasicStats(empty, start, 0);
+        Assert.Equal([start], EnumerableUtils.RangeRandomOrder(start, 1, rng).ToArray());
+        Assert.Equal(RandomDefaults.CreateRandomSource(42).NextUInt(), rng.NextUInt());
+    }
+
+    [Theory]
+    [InlineData(0, -1)]
+    [InlineData(int.MaxValue, 2)]
+    public void InvalidRangeThrowsWhenEnumerated(int start, int count)
+    {
+        var rng = RandomDefaults.CreateRandomSource(42);
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(count),
+            () => EnumerableUtils.RangeRandomOrder(start, count, rng).ToArray());
+    }
+
+    [Theory]
     [InlineData(0, 100, 0u)]
     [InlineData(20, 100, 123u)]
     public static void RangeRandomOrder_Simple(int start, int count, ulong seed)
@@ -90,6 +113,9 @@ public class EnumerableUtilsTests
     {
         // Simple tests.
         arr.Length.Should().Be(count);
+        if(count == 0)
+            return;
+
         arr.Min().Should().Be(start);
         arr.Max().Should().Be(start + count - 1);
 
