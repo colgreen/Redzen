@@ -393,39 +393,23 @@ public readonly struct FixedPointDecimal
     }
 
     /// <summary>
-    /// Compares two specified FixedPointDecimal values.
+    /// Compares two specified FixedPointDecimal values. Null sorts before every present value.
     /// </summary>
     /// <param name="d1">The first <see cref="FixedPointDecimal"/> to compare.</param>
     /// <param name="d2">The second <see cref="FixedPointDecimal"/> to compare.</param>
     /// <returns>A signed integer that indicates the relative values of <paramref name="d1"/> and <paramref name="d2"/>.</returns>
     public static int Compare(in FixedPointDecimal d1, in FixedPointDecimal d2)
     {
-        // Test for null values.
-        if((d1._data & 0x80000000) == 0 && (d2._data & 0x80000000) == 0)
-        {   // Both values are null;
-            return 0;
-        }
+        if(!d1.HasValue || !d2.HasValue)
+            return d1.HasValue.CompareTo(d2.HasValue);
 
-        if((d1._data & 0x80000000) == 0)
-        {   // d1 is null.
-            return -1;
-        }
+        return d1.SignedSignificand().CompareTo(d2.SignedSignificand());
+    }
 
-        if((d2._data & 0x80000000) == 0)
-        {   // d2 is null.
-            return 1;
-        }
-
-        // Both values are non null. Extract significands to signed int (and apply sign bit).
-        int s1 = (int)(d1._data & 0x3FFFFFFFu | ((d1._data & 0x40000000) << 1));
-        int s2 = (int)(d2._data & 0x3FFFFFFFu | ((d2._data & 0x40000000) << 1));
-
-        // Compare signed significands.
-        if(s1 > s2)
-            return 1;
-        else if(s1 < s2)
-            return -1;
-
-        return 0;
+    private int SignedSignificand()
+    {
+        // The stored sign and magnitude are separate. Negate the magnitude for comparison.
+        int magnitude = (int)(_data & 0x3FFFFFFFu);
+        return (_data & 0x40000000u) == 0 ? magnitude : -magnitude;
     }
 }
