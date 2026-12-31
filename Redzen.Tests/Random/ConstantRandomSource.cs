@@ -9,13 +9,18 @@
 /// (or bit patterns if you prefer) into those other methods, and therefore allowing us to test those methods
 /// with given input values that represent interesting test cases.
 /// </summary>
-public class ConstantRandomSource : RandomSourceBase
+public class ConstantRandomSource : RandomSourceBase, IRandomSource
 {
-    readonly ulong _x;
+    ulong _x;
 
     public ConstantRandomSource(ulong x)
     {
         _x = x;
+    }
+
+    public void Reinitialise(ulong seed)
+    {
+        _x = seed;
     }
 
     public override void NextBytes(Span<byte> span)

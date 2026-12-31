@@ -8,6 +8,7 @@ namespace Redzen.Numerics.Distributions.Double;
 
 /// <summary>
 /// Static methods for taking samples from uniform distributions.
+/// Use finite, ordered bounds. Equal bounds return their common value.
 /// </summary>
 public static class UniformDistribution
 {
@@ -45,7 +46,10 @@ public static class UniformDistribution
     public static double Sample(IRandomSource rng, double max)
     {
         Debug.Assert(max >= 0.0);
-        return rng.NextDouble() * max;
+        double sample = rng.NextDouble() * max;
+
+        // Rounding can reach a subnormal maximum even though the unit draw is below one.
+        return sample == max && max > 0 ? double.BitDecrement(max) : sample;
     }
 
     /// <summary>
@@ -58,7 +62,7 @@ public static class UniformDistribution
     {
         Debug.Assert(max >= 0.0);
 
-        double sample = rng.NextDouble() * max;
+        double sample = Sample(rng, max);
 
         ulong signBit = rng.NextULong() & 0x8000_0000_0000_0000UL;
         SetSignBit(ref sample, ref signBit);
@@ -77,7 +81,7 @@ public static class UniformDistribution
     {
         Debug.Assert(max >= min);
 
-        return (rng.NextDouble() * (max - min)) + min;
+        return Scale(rng.NextDouble(), min, max, max - min);
     }
 
     /// <summary>
@@ -102,7 +106,7 @@ public static class UniformDistribution
         Debug.Assert(max >= 0.0);
 
         for(int i=0; i < span.Length; i++)
-            span[i] = rng.NextDouble() * max;
+            span[i] = Sample(rng, max);
     }
 
     /// <summary>
@@ -120,7 +124,7 @@ public static class UniformDistribution
         ulong signBit;
         double sample;
 
-        // Generate blocks of 64 samples; this allows generation of the 64 sign bits in a single call to NextUInt().
+        // Generate blocks of 64 samples; this allows generation of the 64 sign bits in a single call to NextULong().
         while(span.Length >= sliceSize)
         {
             // Generate 64 sign bits.
@@ -129,7 +133,7 @@ public static class UniformDistribution
             // Produce 64 samples.
             for(int i=0; i < sliceSize; i++)
             {
-                sample = rng.NextDouble() * max;
+                sample = Sample(rng, max);
 
                 signBit = signBits & 0x8000_0000_0000_0000UL;
                 SetSignBit(ref sample, ref signBit);
@@ -150,7 +154,7 @@ public static class UniformDistribution
 
             for(int i=0; i < span.Length; i++)
             {
-                sample = rng.NextDouble() * max;
+                sample = Sample(rng, max);
 
                 signBit = signBits & 0x8000_0000_0000_0000UL;
                 SetSignBit(ref sample, ref signBit);
@@ -175,7 +179,18 @@ public static class UniformDistribution
         double delta = max - min;
 
         for(int i=0; i < span.Length; i++)
-            span[i] = (rng.NextDouble() * delta) + min;
+            span[i] = Scale(rng.NextDouble(), min, max, delta);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double Scale(double unit, double min, double max, double delta)
+    {
+        // Finite bounds of opposite signs can have a difference too large to represent.
+        double sample = double.IsFinite(delta)
+            ? (unit * delta) + min
+            : ((1 - unit) * min) + (unit * max);
+
+        return sample >= max && min < max ? double.BitDecrement(max) : sample;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

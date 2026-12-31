@@ -8,6 +8,7 @@ namespace Redzen.Numerics.Distributions.Float;
 
 /// <summary>
 /// Static methods for taking samples from uniform distributions.
+/// Use finite, ordered bounds. Equal bounds return their common value.
 /// </summary>
 public static class UniformDistribution
 {
@@ -45,7 +46,10 @@ public static class UniformDistribution
     public static float Sample(IRandomSource rng, float max)
     {
         Debug.Assert(max >= 0.0);
-        return rng.NextFloat() * max;
+        float sample = rng.NextFloat() * max;
+
+        // Rounding can reach a subnormal maximum even though the unit draw is below one.
+        return sample == max && max > 0 ? float.BitDecrement(max) : sample;
     }
 
     /// <summary>
@@ -58,7 +62,7 @@ public static class UniformDistribution
     {
         Debug.Assert(max >= 0.0);
 
-        float sample = rng.NextFloat() * max;
+        float sample = Sample(rng, max);
 
         uint signBit = rng.NextUInt() & 0x8000_0000U;
         SetSignBit(ref sample, ref signBit);
@@ -77,7 +81,7 @@ public static class UniformDistribution
     {
         Debug.Assert(max >= min);
 
-        return (rng.NextFloat() * (max - min)) + min;
+        return Scale(rng.NextFloat(), min, max, max - min);
     }
 
     /// <summary>
@@ -102,7 +106,7 @@ public static class UniformDistribution
         Debug.Assert(max >= 0.0);
 
         for(int i=0; i < span.Length; i++)
-            span[i] = rng.NextFloat() * max;
+            span[i] = Sample(rng, max);
     }
 
     /// <summary>
@@ -129,7 +133,7 @@ public static class UniformDistribution
             // Produce 32 samples.
             for(int i=0; i < sliceSize; i++)
             {
-                sample = rng.NextFloat() * max;
+                sample = Sample(rng, max);
 
                 signBit = signBits & 0x8000_0000U;
                 SetSignBit(ref sample, ref signBit);
@@ -150,7 +154,7 @@ public static class UniformDistribution
 
             for(int i=0; i < span.Length; i++)
             {
-                sample = rng.NextFloat() * max;
+                sample = Sample(rng, max);
 
                 signBit = signBits & 0x8000_0000U;
                 SetSignBit(ref sample, ref signBit);
@@ -175,7 +179,18 @@ public static class UniformDistribution
         float delta = max - min;
 
         for(int i=0; i < span.Length; i++)
-            span[i] = (rng.NextFloat() * delta) + min;
+            span[i] = Scale(rng.NextFloat(), min, max, delta);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float Scale(float unit, float min, float max, float delta)
+    {
+        // Finite bounds of opposite signs can have a difference too large to represent.
+        float sample = float.IsFinite(delta)
+            ? (unit * delta) + min
+            : ((1 - unit) * min) + (unit * max);
+
+        return sample >= max && min < max ? float.BitDecrement(max) : sample;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
