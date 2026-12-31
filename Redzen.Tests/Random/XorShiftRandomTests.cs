@@ -5,6 +5,29 @@ namespace Redzen.Random;
 public class XorShiftRandomTests : RandomSourceTests
 {
     [Fact]
+    public void NonZeroHalfUsesElevenBitsAndConsumesOneULong()
+    {
+        var source = CreateRandomSource();
+        var control = CreateRandomSource();
+        for(int i=0; i < 1000; i++)
+        {
+            var expected = (Half)(((control.NextULong() >> 53) + 1) / 2048f);
+            Assert.Equal(expected, source.NextHalfNonZero());
+        }
+        Assert.Equal(control.NextUInt(), source.NextUInt());
+    }
+
+    [Fact]
+    public void GenericHalfMatchesDirectCalls()
+    {
+        var source = CreateRandomSource();
+        var control = CreateRandomSource();
+        Assert.Equal(control.NextHalf(), source.NextUnitInterval<Half>());
+        Assert.Equal(control.NextHalfNonZero(), source.NextUnitIntervalNonZero<Half>());
+        Assert.Equal(control.NextUInt(), source.NextUInt());
+    }
+
+    [Fact]
     public void ByteFillsConsumeCompleteWords()
     {
         var source = CreateRandomSource();

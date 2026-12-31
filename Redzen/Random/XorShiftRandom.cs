@@ -322,9 +322,8 @@ public sealed class XorShiftRandom : IRandomSource
     /// <inheritdoc/>
     public Half NextHalfNonZero()
     {
-        // Here we generate a random float in the interval [0, 1 - (1 / 2^24)], and add INCR_FLOAT
-        // to produce a value in the interval [1 / 2^24, 1]
-        return (Half)(((NextULongInner() >> 21) * INCR_HALF) + INCR_HALF);
+        // Keep consuming a full 64-bit word, using its top 11 bits for the interval [2^-11, 1].
+        return (Half)(((NextULongInner() >> 53) * INCR_HALF) + INCR_HALF);
     }
 
     /// <summary>
@@ -343,6 +342,10 @@ public sealed class XorShiftRandom : IRandomSource
         else if(typeof(T) == typeof(float))
         {
             return T.CreateTruncating(NextFloat());
+        }
+        else if(typeof(T) == typeof(Half))
+        {
+            return T.CreateTruncating(NextHalf());
         }
         else
         {
@@ -366,6 +369,10 @@ public sealed class XorShiftRandom : IRandomSource
         else if(typeof(T) == typeof(float))
         {
             return T.CreateTruncating(NextFloatNonZero());
+        }
+        else if(typeof(T) == typeof(Half))
+        {
+            return T.CreateTruncating(NextHalfNonZero());
         }
         else
         {

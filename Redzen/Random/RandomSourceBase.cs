@@ -208,8 +208,8 @@ public abstract class RandomSourceBase
     }
 
     /// <summary>
-    /// Returns a random <see cref="Half"/> sampled from the uniform distribution with interval (0, 1],
-    /// i.e., exclusive of 0.0, and inclusive of 1.0.
+    /// Returns a random <see cref="Half"/> sampled from the uniform distribution with interval [0, 1),
+    /// i.e., inclusive of 0.0 and exclusive of 1.0.
     /// </summary>
     /// <returns>A new random sample, of type <see cref="Half"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -229,8 +229,7 @@ public abstract class RandomSourceBase
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Half NextHalfNonZero()
     {
-        // Here we generate a random float in the interval [0, 1-(1 / 2^24)], and add INCR_FLOAT
-        // to produce a value in the interval [(1 / 2^24), 1]
+        // Use the top 11 bits and add one unit to produce a value in [2^-11, 1].
         return (Half)(((NextULongInner() >> 53) * INCR_HALF) + INCR_HALF);
     }
 
