@@ -40,11 +40,15 @@ public sealed class DefaultRandomSeedSource : IRandomSeedSource
     /// minConcurrencyLevel must be at least one, an exception is thrown if it is less than 1 (i.e. zero or negative).
     /// The actual concurrency level is required to be a power of two, thus the actual level is chosen to be the
     /// nearest power of two that is greater than or equal to minConcurrencyLevel.
+    /// The rounded seed buffer must fit in a byte array.
     /// </remarks>
     public DefaultRandomSeedSource(int minConcurrencyLevel)
     {
         if(minConcurrencyLevel < 1)
             throw new ArgumentException("Must be at least 1.", nameof(minConcurrencyLevel));
+
+        // At 2^28 slots, eight bytes per seed would overflow a signed array length.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minConcurrencyLevel, 1 << 27);
 
         // The actual concurrency level is required to be a power of two, thus the actual level is chosen
         // to be the nearest power of two that is greater than or equal to minConcurrencyLevel.
@@ -52,7 +56,8 @@ public sealed class DefaultRandomSeedSource : IRandomSeedSource
         _concurrencyLevel = (uint)concurrencyLevel;
 
         // Create high quality random bytes to init the seed PRNGs.
-        Span<byte> buf = stackalloc byte[concurrencyLevel << 3];
+        int byteCount = concurrencyLevel * sizeof(ulong);
+        Span<byte> buf = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
 
         // Note. Generating crypto random bytes can be very slow, relative to a PRNG; we may even have to wait
         // for the OS to have sufficient entropy for generating the bytes.
@@ -66,7 +71,7 @@ public sealed class DefaultRandomSeedSource : IRandomSeedSource
         for(int i=0; i < concurrencyLevel; i++)
         {
             // Init rng.
-            ulong seed = BitConverter.ToUInt64(buf.Slice(i << 3, 8));
+            ulong seed = BitConverter.ToUInt64(buf.Slice(i * sizeof(ulong), sizeof(ulong)));
             _seedRngArr[i] = new Xoshiro256StarStarRandom(seed);
             _lockArr[i] = new object();
         }
