@@ -79,6 +79,17 @@ Console.WriteLine(string.Join(", ", values));  // 21, 18, 19
 
 The sort is stable. A and C both reported at time 30, so their readings keep their original order.
 
+## Upgrading from 16.0.0
+
+Redzen 17.0.0 keeps a single .NET 8 package. Review these behaviour changes before upgrading.
+
+- **Replaying a seed.** The obsolete `XorShiftRandom` now retains its full state after partial byte fills and corrects its non-zero Half draws. Stateless Box–Muller scalar calls draw a fresh pair each time. The source-owning sampler still caches the second value. Scaled uniform endpoints, very small `NextDoubleHighRes` results, discrete sampling and `SortUtils.SortUnstable` on NaN ties can also change. Rebuild a discrete distribution when changing its weights.
+- **Sorting.** Pass equal-length, non-overlapping spans to `TimSort` and `IntroSort`. Slice longer arrays to the active length. Exclude null and NaN keys before sorting. Both are fine as payloads. For TimSort workspace, pass separate variables containing either all nulls or equally sized, disjoint arrays that do not overlap the inputs.
+- **Lists and buffers.** `LightweightList<T>` rejects incompatible backing arrays. If you catch `AggregateException` around `AsSpan(start, length)` or `RemoveRange`, catch `ArgumentException` for a combined range past the count. `CircularBuffer<T>` requires positive capacity and valid live indices. Treat each `RentedArray<T>` as a single-owner rental. Dispose only the owner, once.
+- **Numbers.** `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. `Clip` rejects reversed or NaN bounds. `MeanSquaredDelta` returns zero for two empty spans and throws `OverflowException` if an integer result cannot fit. Statistics and medians can differ due to wider arithmetic. Histograms require finite samples and a positive bin count. `PrimeUtils` treats 2 as the first prime.
+- **Compact storage.** `CompactIntegerList` counts distinct integers and enumerates them in order. `FixedPointDecimal.TryParse` accepts up to six fractional digits. Use `TryParseTruncate` to discard extra digits and clamp out-of-range magnitudes. Both reject malformed text.
+- **Files and streams.** `FileByteArray(path, length)` initialises a sibling file before replacing the destination. Allow space for both files and permission to create and rename files. File identity and metadata may change. `MemoryBlockStream` zeroes gaps after truncation. Incomplete Base64 integer sequences now throw `ArgumentException`.
+
 ## Redzen project map
 
 | Namespace | What you can do |

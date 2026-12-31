@@ -2,7 +2,7 @@
 
 Use the [summary](summary.md) for current work and [terminology](terminology.md) for shared definitions.
 
-The [single-package release plan](plans/release-bugfixes.md#batches) tracks eight batches of fixes and checks across subjects. The [release baseline](build-and-package.md#single-package-release-baseline) identifies the reviewed build.
+The [17.0.0 release checks](build-and-package.md#redzen-1700) cover the package and changes for consumers. For background, the [archived bug plan](plans/archive/release-bugfixes.md#batches) groups findings and results in eight batches. The [baseline](build-and-package.md#single-package-release-baseline) identifies the reviewed build.
 
 The [README project map](../README.md#redzen-project-map) introduces selected APIs by namespace. Its examples show how to [choose an operation with a discrete distribution](../README.md#choose-an-operation-by-weight) and [fill a rented buffer with Gaussian samples](../README.md#fill-a-buffer-with-gaussian-samples). The notes below connect the APIs to callers, decisions, tests and open questions.
 

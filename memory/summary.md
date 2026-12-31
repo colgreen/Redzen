@@ -1,10 +1,10 @@
 # Redzen project summary
 
-Redzen is a general-purpose C# library extracted in part from SharpNEAT for reuse. The [README](../README.md) describes its goals of clean, well-tested, fast and memory-efficient code. The [solution](../Redzen.sln) contains the .NET 8 library, xUnit tests and a BenchmarkDotNet executable. The library project builds NuGet package version 16.0.0.
+Redzen is a general-purpose C# library extracted in part from SharpNEAT for reuse. The [README](../README.md) describes its goals of clean, well-tested, fast and memory-efficient code. The [solution](../Redzen.sln) contains the .NET 8 library, xUnit tests and a BenchmarkDotNet executable. The library project builds NuGet package version 17.0.0.
 
-**Current focus** — [Bug fixes for the next Redzen release](plans/release-bugfixes.md#batches). The owner asked to start the eight batches, keeping Redzen as one package before considering a split. Batches 1–7 passed, most recently with 832 tests and one skip. The owner chose 17.0.0. Next are release notes, the compatibility review and checks against the local package. Publication remains a separate decision.
+**Ready for owner review** — All [eight batches](plans/archive/release-bugfixes.md#batches) are complete on `fixes-20261231`. The single-package Release build passed with 835 tests and the intentional 4 GB skip, also with AVX2 or all hardware intrinsics disabled. The next decision is whether to publish 17.0.0. No tag, push or publication was requested. Consider a package split only after this release.
 
-The [release baseline](build-and-package.md#single-package-release-baseline) at `e46e3d1` records 579 passing tests, one deliberate skip and three working README examples against the local package. The review used separate .NET 8 checks to examine cases outside the suite.
+The [upgrade guide](../README.md#upgrading-from-1600) covers behaviour changes since 16.0.0. The [compatibility review](build-and-package.md#redzen-1700) compares the packages, including [seeded differences](build-and-package.md#seeded-comparisons-with-1600) and the [cost of more accurate means](build-and-package.md#benchmark-setup-findings).
 
 ## Finding your way
 
@@ -21,6 +21,6 @@ Start with the [subject map](map.md) and [terminology](terminology.md). The [pro
 - **Numerical changes.** [Even medians and means](numerics.md#overflow-and-scalar-agreement) now avoid intermediate overflow. Extrema propagate NaN. Empty squared differences average zero and unrepresentable integer means throw. [Fixed-point comparisons](collections-and-structures.md#fixed-point-ordering-and-parsing) now order negative pairs correctly.
 - **Release metadata.** The package declares MIT. The [TimSort source notices and root licence](build-and-package.md#timsort-notices) differ on which files they describe. The owner deferred this question to a later release.
 
-## Related plans
+## Deferred work
 
 - **Deferred** — [TimSort source and package notices](plans/timsort-notices.md) retains the evidence and next steps for a later release.

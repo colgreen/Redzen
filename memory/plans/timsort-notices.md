@@ -1,6 +1,6 @@
 # TimSort source and package notices
 
-**Deferred to a later release · 31 December 2026.** The owner deferred this review beyond the [single-package bugfix release](release-bugfixes.md). The licence question remains open.
+**Deferred to a later release · 31 December 2026.** The owner deferred this review beyond the [single-package bugfix release](archive/release-bugfixes.md). The licence question remains open.
 
 The [package and source records](../build-and-package.md#timsort-notices) give readers different descriptions of TimSort. This question is independent of [sorting behaviour](../sorting.md).
 

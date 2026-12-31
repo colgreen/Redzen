@@ -1,6 +1,6 @@
 # Build, checks and package contents
 
-The [solution](../Redzen.sln) builds three .NET 8 projects. The tests and benchmarks both reference the library. Only [Redzen.csproj](../Redzen/Redzen.csproj) produces a package. Its version is 16.0.0. Commit `4db637c` records the move to a new major version because the target framework changed. This describes the checkout, without assuming a particular release is live on NuGet.
+The [solution](../Redzen.sln) builds three .NET 8 projects. The tests and benchmarks both reference the library. Only [Redzen.csproj](../Redzen/Redzen.csproj) produces a package. The project builds version 17.0.0. The [release checks](#redzen-1700) compare it with the last published package.
 
 The library enables nullable annotations, unsafe code, XML documentation and recommended analysis. StyleCop is a private build dependency. The README serves both as the [source catalogue](../README.md#redzen-project-map) and as the package readme. The package omits `memory/summary.md`, so the README gives its path in plain text. In a checkout, [AGENTS.md](../AGENTS.md) links directly to the summary. Building the library creates a local package under `Redzen/bin/<configuration>/`.
 
@@ -16,10 +16,20 @@ The [commands in AGENTS.md](../AGENTS.md#checks-from-the-solution-root) build al
 
 ### Benchmark setup findings
 
-The release review constructed the 24 listed classes and called their setup methods where present, using smaller sorting parameters. No workloads were timed. Two issues affected the single-precision measurements. After both fixes all 24 classes initialised successfully.
+The release review constructed the 24 listed classes and called their setup methods where present, using smaller sorting parameters. Two issues affected the single-precision measurements. After both fixes a Release check invoked all 142 benchmark methods across the 24 classes once, using the declared parameters and relevant global and iteration setup, without collecting BenchmarkDotNet timings.
 
 - [MathSpanBenchmarks_Single](../Redzen.Benchmarks/MathSpanBenchmarks_Single.cs) was the only class that failed to initialise. Its second slice started at `1_000_0003` (10,000,003) in a buffer of 2,000,007 floats. Its constructor threw `ArgumentOutOfRangeException`. Batch 7 derives both slices and the allocation from one length. The slices match [the double setup](../Redzen.Benchmarks/MathSpanBenchmarks_Double.cs). A Release check confirmed two disjoint ranges of 1,000,003 elements and invoked all eight workloads after setup.
 - [NumericsUtilsBenchmarks_Single](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Single.cs) passed its float input to `StochasticRound<double>`. Batch 7 changed the type argument to float. To verify, invoke `StochasticRoundGeneric()` after setup and resolve its generic call in the compiled IL with `Module.ResolveMethod`. Before the fix both workloads called the double method. The single workload now calls `StochasticRound<float>` and the [double workload](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Double.cs) still uses double.
+
+**Cost of numerical accuracy.** The first scalar implementation of [compensated means](numerics.md#overflow-and-scalar-agreement) slowed long spans substantially. Batch 8 restored vector processing and kept compensation and widening. A small local comparison in Release on .NET 8.0.34, Windows x64, 256-bit vectors, gave these indicative nanoseconds per element.
+
+| Operation | Published 16.0.0 | First scalar fix | 17.0.0 |
+| --- | ---: | ---: | ---: |
+| Mean of doubles | 0.16 | 2.83 | 0.27 |
+| Mean of floats | 0.08 | 3.36 | 0.24 |
+| Mean squared difference of floats | 0.09 | 2.45 | 0.19 |
+
+To repeat, use 65,536 doubles drawn from `System.Random(71).NextDouble() - 0.5` and a float copy. Compare offset slices [0,65535) and [1,65536) for squared differences. Alternate the DLLs in separate load contexts with `DOTNET_TieredCompilation=0`, 64 reductions per sample, consume results, discard four samples and take the median of seven. These checks isolate the arithmetic cost on this machine. Use BenchmarkDotNet for decisions about other workloads.
 
 ## TimSort notices
 
@@ -41,11 +51,38 @@ During setup, inspecting the local Release `.nupkg` as a ZIP showed an MIT expre
 
 ## Single-package release baseline
 
-On 2026-12-31 at `e46e3d1`, the [Release commands](../AGENTS.md#checks-from-the-solution-root) succeeded with SDK 11.0.101 and .NET 8.0.34 on Windows x64. The same CA1517 suggestion appeared. There were 579 passes, one deliberate skip and no failures. The [release review](plans/release-bugfixes.md) records separate observations drawn from inspection and small Release programs against that DLL. They are outside the committed suite.
+On 2026-12-31 at `e46e3d1`, the [Release commands](../AGENTS.md#checks-from-the-solution-root) succeeded with SDK 11.0.101 and .NET 8.0.34 on Windows x64. The same CA1517 suggestion appeared. There were 579 passes, one deliberate skip and no failures. The [release review](plans/archive/release-bugfixes.md) records separate observations drawn from inspection and small Release programs against that DLL. They are outside the committed suite.
 
-The [published 16.0.0 package](https://www.nuget.org/packages/Redzen/16.0.0) and local tag `v16.0.0` provide a comparison point. In `git diff -U0 v16.0.0..e46e3d1 -- Redzen`, only blank lines and region directives disappeared. The local package still has version 16.0.0, the old framework-change release note and the notices described above. Choose a new version and update the notes once the behaviour changes are agreed.
+The [published 16.0.0 package](https://www.nuget.org/packages/Redzen/16.0.0) and local tag `v16.0.0` provide a comparison point. In `git diff -U0 v16.0.0..e46e3d1 -- Redzen`, only blank lines and region directives disappeared. The baseline carried the framework-change release note from the move to .NET 8 in `4db637c`.
 
-For a consumer check, use a fresh .NET 8 console project with C# 12, only the local Release directory as a package source, an isolated packages folder and an exact package version. The restored package and loaded DLL matched the local build by file hash. The packaged README matched the checkout. Its [three examples](../README.md#examples) ran separately as written, producing `Write`, `Range 39.49 to 141.15` and the ordered rows `10, 30, 30`, `B, A, C`, `21, 18, 19`. Recheck the examples against the eventual candidate, especially if draw order changes.
+For a consumer check, use a fresh .NET 8 console project with C# 12, only the local Release directory as a package source, an isolated packages folder and an exact package version. The restored package and loaded DLL matched the local build by file hash. The packaged README matched the checkout. Its [three examples](../README.md#examples) ran separately as written, producing `Write`, `Range 39.49 to 141.15` and the ordered rows `10, 30, 30`, `B, A, C`, `21, 18, 19`. Batch 8 repeated this check for 17.0.0 with the same outputs.
+
+## Redzen 17.0.0
+
+**Owner decision · 31 December 2026.** Keep one .NET 8 package and mark the behavioural changes with a major version. The [NuGet version index](https://api.nuget.org/v3-flatcontainer/redzen/index.json) ended at 16.0.0 when checked. Package release notes live in [Redzen.csproj](../Redzen/Redzen.csproj). See the [upgrade guide](../README.md#upgrading-from-1600) for affected callers. The [TimSort notice review](plans/timsort-notices.md) remains deferred. No package was published.
+
+**Verification.** On Windows x64 with SDK 11.0.101 and .NET 8.0.34 the clean Release solution build had zero warnings or errors. The full suite passed 835 tests with one deliberate skip in each of the default configuration, `DOTNET_EnableAVX2=0` and `DOTNET_EnableHWIntrinsic=0`. The skip is the 4 GB TimSort test. A sandboxed restore gave NU1900 when the NuGet index was unreachable. A fresh `dotnet restore Redzen.sln --force --no-http-cache` with network access cleared it.
+
+**Compatibility.** The [NuGet 16.0.0 package](https://www.nuget.org/packages/Redzen/16.0.0) passed `dotnet nuget verify --all` with network access and records commit `42861e2`, the local tag. Compare using `dotnet pack Redzen/Redzen.csproj -c Release --no-build` with `EnablePackageValidation=true`, `PackageValidationBaselinePath` pointing to the downloaded package, and both `ApiCompatEnableRuleCannotChangeParameterName` and `ApiCompatEnableRuleAttributesMustMatch` set to true. Standard API compatibility passed. Strict baseline mode reported only CP0003, the intentional change in assembly version from 16.0.0.0 to 17.0.0.0. There are no project suppressions for this. An independent reflection comparison found identical sets of 75 exported types and 583 entries including those types, public and protected methods, constructors, accessors and fields, with parameter names, defaults and generic constraints.
+
+A program compiled against the previous DLL exercised both versions in separate load contexts. For an empty integer squared difference the former divide-by-zero now returns zero. For the two extreme ints the previous result of 1 became an overflow exception. Invalid combined list ranges changed exception type, and mismatched or overlapping sort spans and covariant list storage now throw before mutation.
+
+**Package checks.** Inspect `Redzen/bin/Release/Redzen.17.0.0.nupkg` as a ZIP. It has one target, `lib/net8.0`, with a DLL and XML documentation, the README and standard NuGet metadata. The manifest has no runtime dependencies. The [example check](#single-package-release-baseline) used version `[17.0.0]` in a new project with a fresh restore folder. The restored package, DLL and XML matched the Release files by hash. The packaged README matched the checkout. Each of its three C# blocks ran independently and produced the baseline output.
+
+### Seeded comparisons with 16.0.0
+
+Use seed 1, restart the source for each workload and compare 10,000 outputs bit for bit on Windows x64 unless indicated. See [random and sampling](random-and-sampling.md) and [sort ties](sorting.md#input-restrictions-and-mutation) for the reasons.
+
+| Workload | Results that differed |
+| --- | --- |
+| Each of four Xoshiro variants, WyRandom, legacy XorShift | Zero for `NextULong` and `NextDoubleHighRes` on each generator. Scripted extreme HighRes inputs do differ. |
+| Next word after byte fills of lengths 0–33 | Exactly the 25 non-multiples of four on XorShift. Zero on the others. |
+| Legacy XorShift `NextHalfNonZero` | 10,000. The first value changed from infinity to a finite value. |
+| Stateless Box–Muller scalar calls | 9,999 for float and 9,999 for double. The first draw agreed. |
+| Double Box–Muller span, source-owning Box–Muller scalar, Ziggurat scalar | Zero in each case. |
+| Double uniforms | Zero over [−1,2), 5,007 between 1 and its successor, 10,000 over the full finite range. |
+| Discrete draws | 9,997 for 4,096 equal Half weights, 44 for 1,000 equal float weights and zero for double weights [6,3,1]. |
+| Next word after shuffling ties | Changed after sorting two NaNs. Zero differences after sorting [1,2,1,2,6,5,3]. |
 
 ## Setup baseline
 
