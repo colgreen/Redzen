@@ -16,8 +16,20 @@ The pending runs must remain adjacent. The length invariants restored by `MergeC
 
 [TimSortStackSizeTest](../Redzen.Tests/Sorting/TimSortStackSizeTest.cs) creates runs designed to trigger a historical stack overrun. [The larger test](../Redzen.Tests/Sorting/TimSortStackSizeTest2.cs) is skipped by default. [TimSortKVWTests.Sort_LongRandomArrays](../Redzen.Tests/Sorting/TimSortKVWTests.cs) checks ascending keys and each value's offset from its key. Equal keys have identical offsets, so this check cannot detect a swap of tied records. Distinct original positions would distinguish them.
 
+**Release checks.** On .NET 8 each of the three TimSort forms and IntroSort passed 31,728 integer cases. These included every array of length 0–9 over three values, ordered, reversed, patterned and random inputs around the cutoffs through 119,152, and 2,000 additional random cases (System.Random seed 987). Compare keys with a stable ordering by key, track original indices and their complements as values, and require stable ties only for TimSort. The short tests currently use `BeEquivalentTo` on each array. With this project's FluentAssertions version, `[2,1]` passes that comparison with `[1,2]` for integers. Use ordered comparisons for those tests.
+
+## Input restrictions and mutation
+
+The following .NET 8 examples involve absent or incomplete public preconditions. They need separate treatment from ordinary distinct, aligned spans.
+
+- [TimSortUtils.LessThan](../Redzen/Sorting/TimSortUtils.cs) explicitly assumes no NaNs. The implementation files also assume non-null keys. These restrictions are absent from [TimSort.Sort](../Redzen/Sorting/TimSort.cs). `[2,NaN,1]` stayed unchanged for Half, float and double. All three double forms behaved alike. [SortUtils.IsSortedAscending](../Redzen/Sorting/SortUtils.cs) said true while the overload with `Comparer<double>.Default` said false. For two NaNs, `SortUnstable` made zero shuffle draws versus one with the default comparer. A null between `"b"` and `"a"` threw `NullReferenceException` in both TimSort and the default unstable sort. [IntroSort](../Redzen/Sorting/IntroSort.cs) explicitly excludes both kinds of keys.
+- With keys `[2,1]` and the **same** `[20,10]` passed as both value spans, both sorting families returned keys `[1,2]` and values still `[20,10]`. With a short third span `[200]`, IntroSort changed the first two spans before throwing `IndexOutOfRangeException`. Verify lengths and decide how to reject overlap before moving any records.
+- With keys 16–31 followed by 0–15 and values 100–131, pass the same 16-element `int[]` as both TimSort work arrays. Keys became 0–15 followed by **100–115**. Reusing the key array as its own work array also lost keys. The public remarks already require equally sized work arrays. They do not address overlap with each other or the input. Check distinct arrays, slices and reused workspace across all arities.
+
 ## Reusing workspace
 
 **Open allocation discrepancy.** The [public remarks](../Redzen/Sorting/TimSort.cs) say that arrays supplied by reference grow to the required size for future calls. In the multi-span overloads they must be all null or all supplied at equal lengths. Each constructor can assign initial storage through the references. Later `EnsureCapacity` calls replace private arrays without copying the new references back to the caller.
 
 On .NET 8, sorting two ascending runs `512..1023` followed by `0..511` with `TimSort.Sort<int>(data, ref work)` and initially null work returned sorted data and a 256-element work array. Merging these runs needs temporary space for 512 elements. Repeating the operation can therefore allocate again. This affects the interpretation of [benchmarks that reuse work arrays](../Redzen.Benchmarks/Sorting/TimSortBenchmarks.cs). Whether returning the largest allocation is a required guarantee remains open.
+
+The release review reproduced the same 256-element result for **every** returned work array with zero, one and two accompanying value spans. Check both the lengths and reference reuse when repeating the same merge on fresh input.

@@ -1,8 +1,8 @@
 # File creation and data integrity
 
-**Proposed** · No implementation agreed.
+**In progress · 31 December 2026.** The [release batches](release-bugfixes.md#batches) set the working order.
 
-The [file constructor](../io.md#file-creation-can-truncate-the-destination) can destroy prior contents and fail, so it deserves attention first. [Histogram counts](../numerics.md#histograms-and-pooled-counts) come next because plausible-looking output can be wrong even for valid input. The [Base64](../io.md#two-base64-formats) and [block stream](../io.md#block-storage-and-stream-semantics) examples involve particular input or call sequences. This ordering reflects consequence and the examples available. There is no evidence here about frequency in downstream applications.
+The [file constructor](../io.md#file-creation-can-truncate-the-destination) can destroy prior contents and fail, so it deserves attention first. Follow it with [Base64](../io.md#two-base64-formats) and [block streams](../io.md#block-storage-and-stream-semantics) in batch 2, then [histogram counts](../numerics.md#histograms-and-pooled-counts) and pooled storage in batch 3.
 
 ## First decision
 

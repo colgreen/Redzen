@@ -21,11 +21,29 @@ Most sources, including [WyRandom](../Redzen/Random/WyRandom.cs), supply `NextUL
 
 **Open endpoint discrepancy.** The `NextDoubleHighRes` summaries in [the interface](../Redzen/Random/IRandomSource.cs) and [base](../Redzen/Random/RandomSourceBase.cs) exclude 1. Their remarks include it. The base converts and rounds the significand, and `NextDoubleHighRes_Max` expects exactly 1 from all-one bits. A caller scaling this result to an index could reach the upper bound. The intended guarantee needs clarification independently of the ordinary `NextDouble` contract.
 
+### Ziggurat review
+
+[Issue #6](https://github.com/colgreen/Redzen/issues/6) proposes rechecking the constants and considering a different algorithm or segment count. For the current 128 segments, let `f(x) = exp(−x²/2)`. Compute `A = R f(R) + integral of f from R to 14` using Simpson's rule with 65,536 subdivisions. Start with `y = f(R)` and repeat `y += A / sqrt(−2 log y)` 127 times. Bisect R in [3.44, 3.45] for a final height of 1. This gave R ≈ 3.44261985589665 and A ≈ 0.00991256303533646. The source constants gave a final height of 0.99999999995644, inside the existing 1e−10 tolerance.
+
+For each segment, a candidate halfway across with either sign and a zero draw for any rejection check gave finite opposite samples in [float](../Redzen/Numerics/Distributions/Float/ZigguratGaussian.cs) and [double](../Redzen/Numerics/Distributions/Double/ZigguratGaussian.cs). Scalar stateless and span factory draws agreed within each precision at seed 42, mean 10 and standard deviation 3 for lengths 0, 1, 2, 33 and 100,000. These checks found no release defect in the constants or dispatch. They do not test every rounding case.
+
+### Range boundaries
+
+**High-resolution lower end.** In a `RandomSourceBase` test double, return 15 zero words, then `1UL << 12`, then zero. In the binary fraction described by the method the first set bit is at 1,012, so the result should be 2⁻¹⁰¹². On .NET 8 it was zero. The normalised significand is multiplied by `Math.Pow(2, -1075)`, which underflows on its own. Also, 16 zero words cause an immediate return before reading a possible bit at position 1,025. [XorShiftRandom](../Redzen/Random/XorShiftRandom.cs) duplicates both branches. This is a scripted boundary test, with no claim about reaching such a run with a particular seed.
+
+**Scaled uniforms.** Using all-one words gives ordinary unit samples just below 1. Both [double](../Redzen/Numerics/Distributions/Double/UniformDistribution.cs) and [float](../Redzen/Numerics/Distributions/Float/UniformDistribution.cs) returned the excluded 2 from `Sample(rng, 1, 2)`, including one-element span fills. Addition rounds up. With bounds `[-MaxValue, MaxValue)` and a unit sample of 0.5, subtracting the bounds overflows and both return infinity. Scaling to the smallest positive subnormal can hit the excluded endpoint even with only a maximum supplied. Cover signed, scalar and span forms. The [uniform tests](../Redzen.Tests/Numerics/Distributions/Double/UniformDistributionTests.cs) mainly compare statistics.
+
+**Test discrepancies.** The [common tests](../Redzen.Tests/Random/RandomSourceTests.cs) use a [strict upper bound](../Redzen.Tests/Random/RandomTestUtils.cs) even for `NextDoubleNonZero`, which explicitly includes 1, and for HighRes. [Base tests](../Redzen.Tests/Random/RandomSourceBaseTests.cs) accept 1 for both. Their `NextInt_MinVal` invokes `Next()`. The base `NextHalf` comment describes the non-zero interval while the implementation and interface use `[0,1)`.
+
 ## Half precision on the legacy generator
 
 [XorShiftRandom](../Redzen/Random/XorShiftRandom.cs) is marked obsolete in favour of xoshiro256**. It still implements the public source interface. On .NET 8 the first `NextHalfNonZero()` call with seed 1 returned positive infinity, outside the documented `(0,1]`. It shifts a 64-bit word by 21, where `NextHalf()` shifts a 32-bit word by 21. Both scale by the same factor. Its two generic unit-interval methods also omit `Half` from their dispatch. `NextUnitInterval<Half>()` threw `ArgumentException` in setup.
 
 The [legacy fixture](../Redzen.Tests/Random/XorShiftRandomTests.cs) inherits a test of ordinary `NextHalf()`. The [Half distribution test](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsHalf.cs) uses the default source, which handles that type. Neither settles what compatibility is intended for the obsolete implementation.
+
+**Repeated short fills can stop the generator.** For each seed 0–99, call `NextBytes` 20 times on a two-byte buffer, then call `NextUInt()` 100 times. Every word was zero. Three-byte fills gave the same result. One- and four-byte controls had no such run. With seed 1 and three-byte fills, calls 9–1,000 all wrote `[0,0,0]`. Reinitialising restored normal output. By inspection a stuck source also stops [double](../Redzen/Numerics/Distributions/Double/BoxMullerGaussian.cs) and [float](../Redzen/Numerics/Distributions/Float/BoxMullerGaussian.cs) Box-Muller sampling from terminating. Zero draws give squared radius 2 on every retry. Test the source with bounded calls.
+
+The tail loop shifts `w` to emit bytes and stores the shifted value back in `_w`. For lengths 0–33 from seed 1, the bytes agreed with the prefix of whole words on Windows x64. The next word differed for every non-multiple of four. The four Xoshiro variants and WyRandom matched whole-word advancement throughout. Preserve the full generator word when writing a partial tail. The interface does not specify draw order, but a correction would change subsequent seeded output on this obsolete path.
 
 ## What stateless means for Box-Muller
 
@@ -33,10 +51,32 @@ The [legacy fixture](../Redzen.Tests/Random/XorShiftRandomTests.cs) inherits a t
 
 **Open discrepancy.** Both the [double](../Redzen/Numerics/Distributions/Double/BoxMullerGaussianStatelessSampler.cs) and [float](../Redzen/Numerics/Distributions/Float/BoxMullerGaussianStatelessSampler.cs) stateless classes also keep a spare in `_sample`. Their span overloads bypass the cache. In setup, two scalar calls on one double instance with sources seeded 1 then 2 returned both members of the pair generated from seed 1. The next word from the second source matched a fresh seed-2 source. Switching sources can therefore mix streams. [Existing tests](../Redzen.Tests/Numerics/Distributions/Double/BoxMullerGaussianDistributionTests.cs) exercise the source-owning class. The intended behaviour across source changes and the cost of changing existing sequences are unresolved.
 
+The review reproduced this for both types, including `out`. After a scalar draw at seed 1, an optional five-element span fill and reinitialisation to seed 2, the next scalar draw still returned the spare from seed 1 without advancing the reset source. Checking object identity alone would miss that case.
+
 ## Discrete outcomes
 
 [DiscreteDistribution<T>](../Redzen/Numerics/Distributions/DiscreteDistribution.cs) normalises weights in the caller's array and retains it along with the integer labels (defaulting to indices). [MathSpan](../Redzen/MathSpan.cs) sums weights and scales them. Totals at or below the threshold of approximately `1e-6` give equal probabilities. Sampling returns the first label whose cumulative probability exceeds the draw. Rounding fall-through selects the first non-zero weight. `RemoveOutcome` constructs a fresh distribution and so normalises again.
 
 **Open validation discrepancy.** Both constructors say negative weights go unchecked. `NormaliseProbabilities` calls [FloatUtils.AllNonNegativeReal](../Redzen/FloatUtils.cs) and throws for invalid weights. Tests for [double](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsDouble.cs), [float](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsSingle.cs) and [Half](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsHalf.cs) exercise sampling frequencies. They leave the intended rejection contract open.
 
+Two edge policies affect callers. The sign-bit check rejects `[-0.0,1.0]` with `ArgumentException`. For double weights `[1,0,1e-7]`, `RemoveOutcome(0)` produced `[0.5,0.5]`, making a zero-weight label selectable. This follows the near-zero rule after re-normalisation. Decide how to treat signed zero and whether the rule should also apply after removal.
+
 [DiscreteDistributionSampler](../Redzen/Numerics/Distributions/DiscreteDistributionSampler.cs) binds a distribution to a source. [DiscreteDistributionUtils](../Redzen/Numerics/Distributions/DiscreteDistributionUtils.cs) also offers Bernoulli trials and a partial Fisher–Yates shuffle without replacement. The latter allocates one stack integer per possible outcome even for a small sample. The [tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionUtilsTests.cs) exercise five and 1,000 choices. No large-population limit is documented.
+
+### Finite weights can produce invalid distributions
+
+The 2026-12-31 review tested the constructor and sampling separately. These .NET 8 examples use the default index labels.
+
+| Weights | Result |
+| --- | --- |
+| Two maximum finite weights of the same type | For Half, float and double the sum overflows. Both probabilities became 0 and `Sample` threw `InvalidOperationException`. |
+| Half `[0, (Half)0.00001f]` | The reciprocal overflows. Probabilities became NaN and infinity. Both extreme draws returned label 0, the zero-weight item. |
+| 65,520 Half zeroes | The near-zero fallback divides by a length converted to infinity. All probabilities became zero and sampling threw. At 65,519 the fallback still assigned positive probabilities. |
+| 4,096 Half ones | Summation stalls at 2,048. The stored probabilities total 2 when summed as doubles. Only labels 0–2,047 were reachable with the base source. |
+| 1,000 Half ones | Label 0 received 47 of 2,048 thresholds. Rounding during cumulative addition sends the fall-through draws to the first nonzero item. |
+
+For the last two checks, supply `i << 53` as the next word for each `ulong i` from 0 through 2,047. A wider accumulator still leaves only 2,048 distinct Half draws. Decide which population sizes to support and how to draw for them.
+
+### Stack usage tied to caller input
+
+By inspection, choosing one item from one million with `SampleUniformWithoutReplacement` requests 4,000,000 stack bytes. [DefaultRandomSeedSource](../Redzen/Random/DefaultRandomSeedSource.cs) requests eight stack bytes per rounded concurrency slot, including 1 MiB for a requested 65,537 slots. Its size shift can also overflow. Stack limits vary, and exhaustion can end the process. No stack overflow was induced. Bound the stack allocation and validate sizes before using another storage path for large requests.
