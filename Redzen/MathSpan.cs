@@ -298,14 +298,79 @@ public static class MathSpan
 
         if(typeof(T) == typeof(double) || typeof(T) == typeof(float) || typeof(T) == typeof(Half))
         {
+            int length = s.Length;
             CompensatedSum sum = default;
+            if(typeof(T) != typeof(Half) && Vector.IsHardwareAccelerated && length >= Vector<T>.Count * 4)
+                s = s.Slice(AccumulateVectors(s, ref sum));
+
             foreach(T value in s)
                 sum.Add(double.CreateChecked(value));
 
-            return T.CreateChecked(sum.Mean(s.Length));
+            return T.CreateChecked(sum.Mean(length));
         }
 
         return Sum(s) / T.CreateChecked(s.Length);
+    }
+
+    private static int AccumulateVectors<T>(ReadOnlySpan<T> s, ref CompensatedSum total)
+        where T : struct
+    {
+        int length = s.Length;
+        var sum = Vector<double>.Zero;
+        var correction = Vector<double>.Zero;
+        var sumHi = Vector<double>.Zero;
+        var correctionHi = Vector<double>.Zero;
+        do
+        {
+            var values = new Vector<T>(s);
+            if(typeof(T) == typeof(float))
+            {
+                Vector.Widen(Vector.AsVectorSingle(values), out var lo, out var hi);
+                AddVector(ref sum, ref correction, lo);
+                AddVector(ref sumHi, ref correctionHi, hi);
+            }
+            else
+            {
+                AddVector(ref sum, ref correction, Vector.AsVectorDouble(values));
+            }
+
+            s = s.Slice(Vector<T>.Count);
+        }
+        while(s.Length >= Vector<T>.Count);
+
+        // Retry in the scalar accumulator if a lane overflowed or contained
+        // a non-finite value. It handles scaling and infinities explicitly.
+        var infinity = new Vector<double>(double.PositiveInfinity);
+        if(!Vector.LessThanAll(Vector.Abs(sum), infinity)
+            || (typeof(T) == typeof(float) && !Vector.LessThanAll(Vector.Abs(sumHi), infinity)))
+        {
+            return 0;
+        }
+
+        // Add corrections separately so that cancellation between lanes can recover them.
+        for(int i=0; i < Vector<double>.Count; i++)
+        {
+            total.Add(sum[i]);
+            total.Add(correction[i]);
+            if(typeof(T) == typeof(float))
+            {
+                total.Add(sumHi[i]);
+                total.Add(correctionHi[i]);
+            }
+        }
+
+        return length - s.Length;
+    }
+
+    private static void AddVector(ref Vector<double> sum, ref Vector<double> correction, Vector<double> values)
+    {
+        // Apply the same Neumaier correction as CompensatedSum independently to each lane.
+        var next = sum + values;
+        correction += Vector.ConditionalSelect(
+            Vector.GreaterThanOrEqual(Vector.Abs(sum), Vector.Abs(values)),
+            (sum - next) + values,
+            (values - next) + sum);
+        sum = next;
     }
 
     /// <summary>
