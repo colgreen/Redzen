@@ -10,6 +10,25 @@ public class SortOrderTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NullAndNaNRestrictionsApplyOnlyToKeys(bool stable)
+    {
+        double[] keys = [double.PositiveInfinity, 0, double.NegativeInfinity];
+        string[] vals = [null, "zero", "low"];
+        float[] wals = [1, float.NaN, -1];
+
+        if(stable)
+            TimSort.Sort<double, string, float>(keys, vals, wals);
+        else
+            IntroSort.Sort<double, string, float>(keys, vals, wals);
+
+        Assert.Equal([double.NegativeInfinity, 0, double.PositiveInfinity], keys);
+        Assert.Equal(["low", "zero", null], vals);
+        Assert.Equal([-1, float.NaN, 1], wals);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(7)]

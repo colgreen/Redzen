@@ -3,9 +3,12 @@
 namespace Redzen.Sorting;
 
 /// <summary>
-/// Timsort public API.
+/// Stably sorts keys and any accompanying values in ascending key order.
 /// </summary>
 /// <remarks>
+/// Keys must be non-null and floating-point keys must not be NaN. The sort assumes these
+/// preconditions without scanning for violations. Accompanying values may be null or NaN.
+///
 /// Small sorts can complete without workspace. When a sort uses workspace, the reference
 /// parameters return the arrays after any growth during merging, ready for reuse.
 /// Use separate variables for each array. All spans and work arrays must be disjoint.
@@ -16,7 +19,7 @@ public static class TimSort
     /// Sort the items of the given span.
     /// </summary>
     /// <typeparam name="T">The span element type.</typeparam>
-    /// <param name="span">The span to be sorted.</param>
+    /// <param name="span">The keys to sort. Keys must be non-null and must not be NaN.</param>
     public static void Sort<T>(Span<T> span)
         where T : IComparable<T>
     {
@@ -28,7 +31,7 @@ public static class TimSort
     /// Sort the items of the given span, using the optional working array when provided.
     /// </summary>
     /// <typeparam name="T">The span element type.</typeparam>
-    /// <param name="span">The span to be sorted.</param>
+    /// <param name="span">The keys to sort. Keys must be non-null and must not be NaN.</param>
     /// <param name="work">An optional working array.</param>
     /// <remarks>
     /// Pass null or a reusable array. If a larger array is needed, it is returned in <paramref name="work"/>.
@@ -48,7 +51,7 @@ public static class TimSort
     /// </summary>
     /// <typeparam name="K">The key span element type.</typeparam>
     /// <typeparam name="V">The secondary values span element type.</typeparam>
-    /// <param name="keys">The key values span.</param>
+    /// <param name="keys">The keys to sort. Keys must be non-null and must not be NaN.</param>
     /// <param name="vals">The secondary values span.</param>
     /// <remarks>
     /// The elements of <paramref name="keys"/> are sorted normally.
@@ -70,7 +73,7 @@ public static class TimSort
     /// </summary>
     /// <typeparam name="K">The key span element type.</typeparam>
     /// <typeparam name="V">The secondary values span element type.</typeparam>
-    /// <param name="keys">The key values span.</param>
+    /// <param name="keys">The keys to sort. Keys must be non-null and must not be NaN.</param>
     /// <param name="vals">The secondary values span.</param>
     /// <param name="work">An optional working array.</param>
     /// <param name="workv">An optional working array, for the secondary values.</param>
@@ -107,7 +110,7 @@ public static class TimSort
     /// <typeparam name="K">The key span element type.</typeparam>
     /// <typeparam name="V">The secondary values span element type.</typeparam>
     /// <typeparam name="W">The tertiary values span element type.</typeparam>
-    /// <param name="keys">The key values span.</param>
+    /// <param name="keys">The keys to sort. Keys must be non-null and must not be NaN.</param>
     /// <param name="vals">The secondary values span.</param>
     /// <param name="wals">The tertiary values span.</param>
     /// <remarks>
@@ -135,7 +138,7 @@ public static class TimSort
     /// <typeparam name="K">The key span element type.</typeparam>
     /// <typeparam name="V">The secondary values span element type.</typeparam>
     /// <typeparam name="W">The tertiary values span element type.</typeparam>
-    /// <param name="keys">The key values span.</param>
+    /// <param name="keys">The keys to sort. Keys must be non-null and must not be NaN.</param>
     /// <param name="vals">The secondary values span.</param>
     /// <param name="wals">The tertiary values span.</param>
     /// <param name="work">An optional working array.</param>

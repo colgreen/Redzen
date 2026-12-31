@@ -12,13 +12,10 @@ namespace Redzen.Sorting;
 /// This helper exists because Array.Sort() has an overload that takes a single additional value array only,
 /// whereas this helper will sort two additional arrays.
 ///
-/// In addition, this class does not support:
-/// (1) Null key values.
-/// (2) Floating key values with a value of NaN.
-///
-/// If you want to use this class in those two scenarios, then you may simply move all of the null (or NaN)
-/// values to the head of the spans, and then call span.Slice() on the three spans to obtain all of the
-/// remaining items, which can then be sorted by this helper.
+/// Keys must be non-null and floating-point keys must not be NaN. The sort assumes these
+/// preconditions without scanning for violations. Accompanying values may be null or NaN.
+/// To put null or NaN keys first, move those records to the front together with both values,
+/// then sort the remaining slices.
 /// </remarks>
 public static class IntroSort
 {
@@ -29,7 +26,7 @@ public static class IntroSort
     /// <typeparam name="K">Key item type.</typeparam>
     /// <typeparam name="V">Value item type.</typeparam>
     /// <typeparam name="W">Value item type, for the second values array.</typeparam>
-    /// <param name="keys">The key values to sort.</param>
+    /// <param name="keys">The keys to sort. Keys must be non-null and must not be NaN.</param>
     /// <param name="values">The secondary values span.</param>
     /// <param name="values2">The tertiary values span.</param>
     /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>

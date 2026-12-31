@@ -278,9 +278,7 @@ internal static class IntroSort<K,V,W>
     // - These methods exist for use in sorting, where the additional operations present in
     //   the CompareTo methods that would otherwise be used on these primitives add non-trivial overhead,
     //   in particular for floating point where the CompareTo methods need to factor in NaNs.
-    // - The floating-point comparisons here assume no NaNs, which is valid only because the sorting routines
-    //   themselves special-case NaN with a pre-pass that ensures none are present in the values being sorted
-    //   by moving them all to the front first and then sorting the rest.
+    // - The public API requires callers to exclude NaN keys before sorting.
     // - The `? true : false` is to work-around poor codegen: https://github.com/dotnet/runtime/issues/37904#issuecomment-644180265.
     // - These are duplicated here rather than being on a helper type due to current limitations around generic inlining.
 

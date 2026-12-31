@@ -1,10 +1,10 @@
 # Bug review for the next Redzen release
 
-**In progress · 31 December 2026.** The owner asked to start work in batches following the [review at `e46e3d1`](../build-and-package.md#single-package-release-baseline). Keep one `Redzen` package targeting .NET 8. Version selection and publication remain separate decisions.
+**In progress · 31 December 2026.** The owner asked to start work in batches following the [review at `e46e3d1`](../build-and-package.md#single-package-release-baseline). Keep one `Redzen` package targeting .NET 8. The owner selected 17.0.0 and requested package release notes. Publication remains a separate decision.
 
 ## Batches
 
-**In progress — batch 7.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
+**In progress — batch 8.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
@@ -14,8 +14,8 @@
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Done · 682 passed, 1 skipped |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Done · 761 passed, 1 skipped |
 | 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | Done · 795 passed, 1 skipped |
-| 7. Sorting and benchmarks | Span overlap, workspace, ordering and stability tests, single-precision workloads | In progress |
-| 8. Release verification | Full suite, compatibility review, package contents and consumer examples | Planned |
+| 7. Sorting and benchmarks | Span overlap, workspace, ordering and stability tests, single-precision workloads | Done · 832 passed, 1 skipped |
+| 8. Release verification | Full suite, compatibility review, package contents and consumer examples | In progress |
 
 Keep each fix independently reviewable with its own failing regression and targeted tests. At each batch boundary run the [Release build and full suite](../../AGENTS.md#checks-from-the-solution-root), review the changes and update this table and the subject notes. Record decisions and deferrals as they arise.
 
@@ -55,7 +55,7 @@ The findings below describe the reviewed baseline and are grouped by priority ac
 
 ## Agree contracts before changing behaviour
 
-- **Sorting.** [New overlap cases](../sorting.md#input-restrictions-and-mutation) replace keys with payloads when TimSort work arrays alias, or detach values when both payloads are the same span. IntroSort can mutate before rejecting mismatched lengths. Validate lengths and reject unsupported overlap before moving records. Specify null and NaN rules for TimSort and the sort helpers. For the [known workspace discrepancy](../sorting.md#reusing-workspace), check that all three forms return reusable arrays large enough for a 512-element merge. The current result is 256.
+- **Sorting.** The owner chose [equal lengths and disjoint storage](../sorting.md#input-restrictions-and-mutation) and retained the null and NaN key restrictions on both sorts. Batch 7 validates inputs and workspace before mutation and returns [grown work arrays](../sorting.md#reusing-workspace). `SortUtils` checks and tie detection now follow default ordering for nulls and NaNs. Shuffling NaN ties can change subsequent seeded draws.
 - **Random compatibility.** Batch 4 repaired [legacy XorShift](../random-and-sampling.md#half-precision-on-the-legacy-generator), aligned [HighRes and factory documentation](../random-and-sampling.md#from-a-seed-to-a-gaussian-sample), verified [variant references](../random-and-sampling.md#seeds-and-integer-ranges) and retained [weight validation and near-zero fallback](../random-and-sampling.md#discrete-outcomes). Flag seeded changes in XorShift, stateless Box-Muller, scaled uniforms and discrete draws. HighRes low-end changes were observed only on scripted inputs.
 - **Numerical policies.** Batch 6 made [extrema and clipping](../numerics.md#overflow-and-scalar-agreement) consistent across scalar and SIMD paths. By owner decision, propagate NaN in all extrema, return zero for two empty inputs to `MeanSquaredDelta` and throw on an unrepresentable integer result. Batch 5 addressed [rolling sum accuracy](../collections-and-structures.md#ring-state-after-removal-or-rejection).
 - **Stream limits.** [Fixed in batch 2](../io.md#truncated-bytes-can-reappear). Validate positive block sizes, check seeks before narrowing and reject resizing after disposal.
