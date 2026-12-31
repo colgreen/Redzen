@@ -49,7 +49,9 @@ A span still points to its original storage if the list resizes. Reacquire it af
 - [CompactIntegerList](../Redzen/Structures/Compact/CompactIntegerList.cs) groups sequential IDs into 1,024-bit chunks. Its stated use is storing search results. Ordered, distinct input appears to be assumed. Repeated IDs in one chunk set one bit while `Count` retains the input count. The constructor does not specify a duplicate policy.
 - [FixedPointDecimal](../Redzen/Structures/Compact/FixedPointDecimal.cs) packs presence, sign and magnitude into 32 bits. The constructor and `Value` support six decimal places and a maximum magnitude of 1073.741823. The summary also mentions four places, as does the rescaling comment. No dedicated tests were found for either compact type.
 
-**Integer list checks.** `[10,10,11]` reported count 3 but yielded `[10,11]` and `[11,10]` in reverse. `[2,1]` threw `IndexOutOfRangeException` and `[1,3,2]` was reordered. Require ordered distinct inputs or define how to handle the others. Check the 31/32 and 1,023/1,024 offsets in both directions. Separately, by inspection, rounding a `BoolArray` request above 2,147,483,616 bits up to the next word makes `Length` overflow an `int`. Check the word-array overload too. No large allocation was required to identify the limit.
+**Integer list checks.** `[10,10,11]` reported count 3 but yielded `[10,11]` and `[11,10]` in reverse. `[2,1]` threw `IndexOutOfRangeException` and `[1,3,2]` was reordered. Require ordered distinct inputs or define how to handle the others. Check the 31/32 and 1,023/1,024 offsets in both directions.
+
+**Bit length.** Batch 5 rejects `BoolArray` requests above 2,147,483,616 bits before rounding or allocating. In a separate .NET 8 process, wrapping 2²⁶ words gave length −2,147,483,648 before the change and now throws `ArgumentOutOfRangeException` for `dataArray`. The routine tests check invalid bit counts without supplying a large array. Both bit flip loops now test lengths 0–257 instead of repeating length 123.
 
 ### Fixed-point ordering and parsing
 

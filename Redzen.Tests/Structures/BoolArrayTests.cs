@@ -6,6 +6,26 @@ namespace Redzen.Structures;
 public class BoolArrayTests
 {
     [Fact]
+    public void RejectUnrepresentableRoundedLengths()
+    {
+        const int firstInvalid = (int.MaxValue / 32 * 32) + 1;
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BoolArray(firstInvalid));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BoolArray(int.MaxValue, false));
+    }
+
+    [Fact]
+    public void WrappingWordsPreservesStorage()
+    {
+        int[] words = [0, 0];
+        var bits = new BoolArray(words);
+        Assert.Equal(64, bits.Length);
+        bits[63] = true;
+        Assert.Equal(int.MinValue, words[1]);
+        Assert.Equal(0, new BoolArray(Array.Empty<int>()).Length);
+        Assert.Throws<ArgumentNullException>(() => new BoolArray(null!));
+    }
+
+    [Fact]
     public void InitFalse()
     {
         const int len = 123;
@@ -34,14 +54,14 @@ public class BoolArrayTests
     public void SingleBitFlipsOn()
     {
         for(int len=0; len < 258; len++)
-            TestSingleBitFlipsOn(123);
+            TestSingleBitFlipsOn(len);
     }
 
     [Fact]
     public void SingleBitFlipsOff()
     {
         for(int len=0; len < 258; len++)
-            TestSingleBitFlipsOff(123);
+            TestSingleBitFlipsOff(len);
     }
 
     [Fact]

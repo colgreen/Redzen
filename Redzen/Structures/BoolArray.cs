@@ -19,6 +19,7 @@ namespace Redzen.Structures;
 /// </remarks>
 public sealed class BoolArray
 {
+    const int MaxWordCount = int.MaxValue / 32;
     readonly int[] _dataArr;
 
     /// <summary>
@@ -26,9 +27,11 @@ public sealed class BoolArray
     /// </summary>
     /// <param name="minLength">Minimum array length in bits, i.e. the array will be allocated with at least this many elements.</param>
     /// <remarks>The actual length will be the smallest multiple of 32 that is greater than or equal to minLength.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The requested or rounded length is outside the non-negative Int32 range.</exception>
     public BoolArray(int minLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(minLength);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minLength, MaxWordCount * 32);
 
         _dataArr = new int[GetDataArrayLength(minLength)];
     }
@@ -38,12 +41,10 @@ public sealed class BoolArray
     /// </summary>
     /// <param name="minLength">Minimum array length in bits, i.e. the array will be allocated with at least this many elements.</param>
     /// <param name="defaultValue">Default value for all bits.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The requested or rounded length is outside the non-negative Int32 range.</exception>
     public BoolArray(int minLength, bool defaultValue)
+        : this(minLength)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(minLength);
-
-        _dataArr = new int[GetDataArrayLength(minLength)];
-
         if(defaultValue)
         {
             int fillValue = unchecked((int)0xffffffff);
@@ -56,8 +57,11 @@ public sealed class BoolArray
     /// Construct with the given data array.
     /// </summary>
     /// <param name="dataArray">The data array.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number of bits cannot be represented by an Int32.</exception>
     public BoolArray(int[] dataArray)
     {
+        ArgumentNullException.ThrowIfNull(dataArray);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(dataArray.Length, MaxWordCount, nameof(dataArray));
         _dataArr = dataArray;
     }
 
