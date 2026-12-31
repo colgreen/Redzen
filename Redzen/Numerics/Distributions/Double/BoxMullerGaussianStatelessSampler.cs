@@ -6,12 +6,12 @@ namespace Redzen.Numerics.Distributions.Double;
 
 /// <summary>
 /// A stateless Gaussian distribution sampler based on the Box-Muller transform.
+/// Scalar calls discard the second value of each pair. Span fills use both values within the call.
 /// </summary>
 public class BoxMullerGaussianStatelessSampler : IStatelessSampler<double>
 {
     readonly double _mean;
     readonly double _stdDev;
-    double? _sample;
 
     /// <summary>
     /// Construct with the default distribution parameters.
@@ -36,37 +36,13 @@ public class BoxMullerGaussianStatelessSampler : IStatelessSampler<double>
     /// <inheritdoc/>
     public void Sample(out double x, IRandomSource rng)
     {
-        if(_sample.HasValue)
-        {
-            x = _sample.Value;
-            _sample = null;
-            return;
-        }
-
-        // Note. The Box-Muller transform generates samples in pairs.
-        (double x1, double x2) = BoxMullerGaussian.Sample(rng, _mean, _stdDev);
-
-        // Return the first sample and store the other for future use.
-        x = x1;
-        _sample = x2;
+        x = Sample(rng);
     }
 
     /// <inheritdoc/>
     public double Sample(IRandomSource rng)
     {
-        if(_sample.HasValue)
-        {
-            double x = _sample.Value;
-            _sample = null;
-            return x;
-        }
-
-        // Note. The Box-Muller transform generates samples in pairs.
-        (double x1, double x2) = BoxMullerGaussian.Sample(rng, _mean, _stdDev);
-
-        // Return the first sample and store the other for future use.
-        _sample = x2;
-        return x1;
+        return BoxMullerGaussian.Sample(rng, _mean, _stdDev).Item1;
     }
 
     /// <inheritdoc/>
