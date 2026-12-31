@@ -153,7 +153,7 @@ public class MathSpanDoubleTests
         MathSpan.Clip(actual, -1.1, 18.8);
 
         // Compare expected with actual array.
-        actual.Should().BeEquivalentTo(expected);
+        actual.Should().Equal(expected);
     }
 
     private static void Min_Inner(UniformDistributionSampler sampler, int len)

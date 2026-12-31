@@ -119,7 +119,7 @@ public class MathSpanInt32Tests
         MathSpan.Clip(actual, -1, 18);
 
         // Compare expected with actual array.
-        actual.Should().BeEquivalentTo(expected);
+        actual.Should().Equal(expected);
     }
 
     private static void Min_Inner(Int32UniformDistributionSampler sampler, int len)

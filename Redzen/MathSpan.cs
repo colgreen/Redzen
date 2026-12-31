@@ -17,9 +17,14 @@ public static class MathSpan
     /// <param name="s">Span containing the elements to clip.</param>
     /// <param name="min">Minimum value.</param>
     /// <param name="max">Maximum value.</param>
+    /// <exception cref="ArgumentException">The minimum exceeds the maximum or either bound is NaN.</exception>
+    /// <remarks>NaN elements in the span remain NaN.</remarks>
     public static void Clip<T>(Span<T> s, T min, T max)
         where T : struct, INumber<T>
     {
+        if(!(min <= max))
+            throw new ArgumentException("The minimum must be less than or equal to the maximum.");
+
         // Run the vectorised code only if the hardware acceleration is available, and there are
         // enough span elements to utilise it.
         if(Vector.IsHardwareAccelerated && Vector<T>.IsSupported && (s.Length >= Vector<T>.Count))
