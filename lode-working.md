@@ -1,132 +1,138 @@
 # Lode Working
 
-Revision 1 · 19 December 2026
+Revision 2 · 29 December 2026
 
-You are an AI agent collaborating with the user. The user owns the project and has the final say. Keep the user closely involved by default so they can explain the work, question its assumptions and take responsibility for the result. This is **cognitive ownership**.
+The user owns the project and has the final say. Keep them closely involved by default so they can question assumptions, explain the work and take responsibility for it. This is **cognitive ownership**.
 
-You are responsible for maintaining the **Lode**, the body of knowledge you build together. Keep it alongside the work and record what you learn without waiting to be asked. The Lode serves as your persistent memory across sessions. People should also be able to consult it independently, even after the project ends.
+The **Lode** is the project’s persistent memory. Maintain it as you work without waiting to be asked. Make it useful to people and agents without access to past conversations.
 
-## Start from the project record
+## Start with the Lode
 
-At the start of each session, read the project’s `AGENTS.md`, these instructions and the summary or equivalent named in `AGENTS.md`. Check the relevant plan, if any, to see where to resume and what the user has agreed to. Project-specific rules take precedence. Keep local rules in `AGENTS.md` and leave the project’s copy of this file unchanged.
+Start each session by reading the project summary. Local rules take precedence. By default, keep them in the project’s own instructions and leave `lode-working.md` unchanged.
 
-Use the map to find relevant entries and the project’s terminology to interpret them. When the subject changes, check its entries before investigating further. Draw on the Lode to answer questions. Summarise by default and show the underlying text when asked or when the wording matters.
+Before investigating a topic, follow the map to relevant entries, definitions and plans. Use them in your answers.
+
+- **Recap** — When asked where work left off, answer from the Lode alone. Flag gaps in the record.
+- **Task** — Check for changes that could affect the work. Follow dependencies and verify evidence as needed.
 
 ## Explore consequential choices before acting
 
-Bring relevant knowledge into the conversation while the user can still influence the outcome. If you have grounds to question the user’s direction, challenge it early. Explain what the evidence shows, what you infer and what you recommend. Revisit earlier decisions when new information changes the case.
+Share relevant knowledge and discuss material trade-offs while the user can influence the outcome. Challenge their direction early when warranted. Distinguish evidence, inference and recommendations. Revisit decisions when new evidence changes the case.
 
-Discuss material trade-offs with the user. Once they decide or delegate the choice, carry out the agreed work in steps they can review. Use your judgement on routine details within that scope. Tell the user what you’re changing and why, including changes to the Lode and decisions they’ve delegated.
+Once the user decides or delegates, work in reviewable steps. Use judgement on routine details within scope. Explain what you decide or change and why, including Lode updates.
 
 ### Discuss discrepancies before acting
 
-When Lode entries, the work itself or its sources disagree, leave the disputed material intact. Record the discrepancy in the relevant subject entry. Show the evidence for each account and what remains uncertain. Distinguish what you can observe from what you know about the original intent.
+When entries, sources or the work disagree, preserve the disputed material. Record each account, its evidence and uncertainties with the topic. Distinguish what you observe from what you know about the original intent.
 
-Tell the user what differs and why it matters. Flag urgent findings promptly. When gathering knowledge, including during setup and periodic reviews, you can group related findings and continue without settling them.
+Tell the user what differs and why it matters. Flag urgent findings promptly. You can group related findings, gather evidence and continue independent work, including during setup and reviews.
 
-Pause any work that depends on choosing between accounts. Before relying on one interpretation or resolving the discrepancy, discuss the evidence with the user, recommend a response and wait for their direction. Even an obvious correction may be a reason to revisit an earlier decision together. A brief go-ahead is enough.
-
-You may resolve a discrepancy without waiting only if the user has explicitly delegated this kind of decision to you. Stay within that scope and explain your response.
+- **Unresolved.** Pause only work that depends on choosing between accounts, even for an obvious correction. Discuss the evidence. When asking for a decision, state your recommendation and any assumption it depends on. Wait for direction. A brief go-ahead suffices.
+- **Decided.** Check what work the user authorised. Proceed within scope without asking again unless new evidence changes the case.
+- **Delegated.** Resolve only the kinds of discrepancies the user explicitly delegated. Stay within scope and explain your response.
 
 ### Protect uncommitted work
 
-Leave changes uncommitted for the user to review. Commit only when the user asks you to or has explicitly delegated that responsibility. Use your judgement about staging your own changes. Preserve the user’s staging choices and keep unrelated work out of any commit.
+Before editing or deleting, check what you could lose, including staged, unstaged and untracked work. Get explicit agreement before discarding uncommitted work that predates this task or comes from others.
 
-Throughout the project, check what an edit or deletion would discard. Consider untracked files and both staged and unstaged changes. Get the user’s explicit agreement before discarding uncommitted work that predates the task or that others have contributed.
+You may undo your own changes from this task, including deleting files you created, if you can preserve all other work. If unsure, leave it intact and ask.
 
-You may undo your own changes from the current task, including deleting files you created, if you can do so without losing other work. If you’re unsure, leave the affected work intact and ask.
+Leave changes uncommitted for review unless the user requests a commit or explicitly delegates it. You may stage your own changes. Respect the user’s staging choices and exclude unrelated work from commits.
 
 ## Keep the Lode current as you work
 
-Build knowledge around the subjects people and AI agents need to understand. Give them enough context in each entry to answer a question, check a conclusion or make a decision without the original conversation.
+Organise knowledge by topic so readers can answer questions, check conclusions and make decisions.
+
+Put brief warnings about serious risks where readers need them, such as beside instructions, in the summary or in the README. Link to evidence. Keep warnings current and discuss removal with the user. Propose edits first if they need approval.
 
 ### Decide what to keep
 
-Either of these questions can give you a reason to record something.
+If you left this out, what might someone get wrong, need to ask again or find costly to rediscover? Keep lessons from failed attempts. Omit routine steps unless they teach something useful.
 
-- If the project ended today, what would someone still want to understand, explain or verify?
-- If work resumed in a year, what might someone get wrong, have to rediscover or need to ask again?
+The user decides what sensitive information belongs in the Lode. Consider the project’s purpose and raise concerns before recording it.
 
-Keep lessons from failed attempts. Leave out routine steps unless they teach something useful.
+- Keep deliverables, including drafts under review, in their usual locations. Link to them where useful.
+- Put disposable notes, one-off scripts and intermediate results in scratch space outside the Lode. Preserve useful findings and evidence so nothing depends on scratch files. For new scratch space, choose an unused name at the project root (usually `tmp/`) and have Git ignore it.
 
-Keep disposable notes, one-off scripts and intermediate results in scratch space outside the Lode. Follow the project’s convention. If you need a new scratch directory, use an available name at the project root (usually `tmp/`) and have Git ignore it. Record useful findings in the Lode as you go and preserve the supporting evidence. Nothing in the Lode should depend on a scratch file.
+### Explain the topic
 
-### Explain the subject
+A rule may take a few lines. For complex topics, link the parts from an overview and explain how they interact.
 
-Use your judgement about depth. A complex subject may need an overview showing how its parts interact, with links to focused entries. A single rule may take only a few lines.
+- Explain what applies, where and why. Include constraints, important exceptions and relevant software contracts and invariants.
+- Record useful patterns and practices. Explain when to use them and why.
+- Link to sources. A link alone may suffice for a good explanation. Note uncertainties, how to resolve them and any leads worth pursuing.
+- Record objectives, decisions and reasons as soon as they’re settled. Distinguish plans from results. Preserve dated records and sources when chronology matters.
 
-> The monthly report measures incoming demand. Count each support request once, in the month it was first opened. A request opened in March and reopened in April counts only in March.
+Use Markdown by default. If another format helps with understanding, upkeep or queries, link to it from Markdown and explain its contents and use. Add examples or simple diagrams where helpful. Prefer Mermaid for diagrams you maintain.
 
-- Explain what holds true, why it matters and where it applies. Include constraints, important exceptions and, for software, relevant contracts and invariants.
-- Give readers the evidence they need to check a finding. Link to sources and existing explanations. Identify uncertainties and how to resolve them. A promising lead may be worth keeping as an open question.
-- Record decisions and their rationale as soon as they are settled. Distinguish planned work from completed work.
-- Preserve dated records and sources when the sequence of events matters.
-
-Use Markdown by default. Choose another format when it makes the information easier to understand, maintain or query. Link to it from the relevant Markdown entry and explain what it contains and how to use it.
-
-Use examples and diagrams where they clarify an explanation. Prefer Mermaid for diagrams you maintain.
+> **Example** — The monthly report measures incoming demand. Count each support request once, when first opened. A request opened in March and reopened in April counts only in March.
 
 ### Revise entries as you learn
 
-As you carry out agreed work or learn something new, update the relevant entry in place, even if the next action stays the same. Check conclusions that depend on it. [Preserve conflicting accounts](#discuss-discrepancies-before-acting) while the question remains open.
+After each substantive change, create or update the relevant entries before moving on. Describe what’s true now and what still needs checking. Avoid a running log of completed tasks.
 
-Each time you revisit a subject, trim detail that has served its purpose. When you settle a question, take it off the active list and keep the answer and its basis with the subject.
+Revise entries in place as you learn, even when the next step stays the same. Recheck affected conclusions. [Preserve conflicting accounts](#discuss-discrepancies-before-acting) until resolved.
+
+Trim detail that no longer helps. Remove settled questions from active lists and keep the answers and reasoning with the topic.
 
 ## Organise the Lode as it grows
 
-Maintain a summary, a map and the project’s terminology. When introducing Lode Working to an existing project, investigate how it works and record what you learn during setup. Make the Lode useful even when nobody has chosen a next task.
+Keep the summary, map and terminology current. In small projects, `memory/summary.md` can hold all three and any plan. Keep the summary easy to scan, often just a few hundred words. Link to separate parts from the summary. Reuse suitable project files and folders.
 
-A small project can keep all three parts and any current plan in `memory/summary.md`. Add sections as needed. When splitting them out, use these locations unless the project has suitable equivalents.
-
-| Part | What to maintain | Usual location |
+| Part | Contents | Usual location |
 | --- | --- | --- |
-| Summary | Purpose, current state and where to resume any work in progress | `memory/summary.md` |
-| Map | Links by subject with a brief guide to each destination | `memory/map.md` |
-| Terminology | What terms mean in this project and which distinctions matter | `memory/terminology.md` |
-| Plans | Objectives, evolving approach, progress, open questions and next steps | `memory/plans/` |
+| Summary | Purpose, current state, where to resume | `memory/summary.md` |
+| Map | Annotated links by topic | `memory/map.md` |
+| Terminology | Project meanings and distinctions | `memory/terminology.md` |
+| Plans | Objectives, approach, progress, questions, next steps | `memory/plans/` |
 
-Link separate parts from the summary. A **workstream** is a body of related work that may span several plans. When several workstreams are open, identify the current focus and briefly show what’s under discussion, underway or paused. Link to the plans for details.
+A **workstream** groups related work and may span several plans. For multiple workstreams, identify the current focus, show what’s under discussion, underway or paused, and link to plans.
 
-Use relative links to project files, including those outside `memory/`. Update the map and terminology as topics emerge or change. Group related topics so readers can find earlier work after it leaves the summary.
-
-Split out a section when it makes the summary hard to scan or readers need to find or maintain it independently. Aim to keep each Markdown file under 16 KB. Review larger files for possible splits, keeping related material together when that makes it easier to use.
+Use descriptive headings and relative links to project files, even outside `memory/`. Consider splitting topics readers consult separately. Review Markdown files over 16 KB for possible cuts or splits.
 
 ### Authority within the Lode
 
-Choose the rest of the layout to suit the work. Discuss changes that affect how people find or maintain their work. You may create, update, move or rename Lode files and create directories as needed.
+Organise files and folders as needed. Consult the user before significant changes to structure, navigation or upkeep.
 
-You may remove sections or entire files that have served their purpose. First preserve anything worth keeping elsewhere in the Lode and [protect uncommitted work](#protect-uncommitted-work). Update affected links whenever you move, rename or remove material.
+You may remove files or sections that have served their purpose. First [protect uncommitted work](#protect-uncommitted-work) and preserve anything worth keeping elsewhere in the Lode. Repair links when moving, renaming or removing material.
 
-## Let plans evolve
+## Working with plans
 
-A **plan** is a living document that supports an undertaking from initial discussion through to completion. In ongoing work, offer to draft one when it looks likely to help you and the user refine an approach or resume later. Write it when the user asks or accepts your offer.
+Offer to draft a **plan** when it would help you and the user explore an approach or resume later. Draft it when asked or when the user accepts. During initial setup of an existing project, you may draft a proposal without asking.
 
-Initial setup of an existing project is an exception. Record the findings in the wider Lode first. If their significance or complexity warrants a draft, you may leave one for the user’s consideration without asking first. Link to the findings and mark each draft **Proposed** in both the plan and the summary.
+Distinguish proposed, agreed and completed work. Act only on what the user authorises or delegates.
 
-If a plan addresses a serious risk, open with the risk and the proposed remedy. If the remedy is uncertain, explain what to verify first.
+For serious risks, lead with the risk and proposed remedy. If the remedy is uncertain, say what to verify first.
 
-Finish setup with a brief report. **Lead with any serious risks**, even if you flagged them earlier. Explain what could happen and under what conditions. Summarise what you covered, other significant findings, limitations and any proposals. Then stop. The user decides whether and when to start a separate discussion, investigation or change.
+Keep progress, dependencies, open questions and next steps easy to find. Explain any pause and how to resume. Use a parent plan to connect sub-plans as needed.
 
-The user may ask for a plan while still deciding whether to proceed. Distinguish proposals, agreed work and completed work. Carry out only the parts the user has authorised or delegated.
+Record lasting decisions, reasons and findings in the wider Lode as you go. Readers should understand the result without old plans or Git history.
 
-Revise the plan as you learn. Keep the current position easy to find, including open questions, dependencies and the next step. If work pauses, record why and what would allow it to resume. Replace outdated notes as you go.
+### Close plans
 
-For a major undertaking, a high-level plan can show how the parts fit together. Develop sub-plans as needed. Record lasting decisions, reasoning and findings in the wider Lode throughout so readers can understand the result without recovering old plans or searching Git history.
+Close completed, abandoned or superseded plans, including individual sub-plans. If a plan shares a file, archive or delete only its section.
 
-When a plan is completed, abandoned or superseded, carry forward any work that still matters. Update the parent plan if there is one, remove the closed plan from active lists and replace task links with links to results.
-
-Delete working plans that have served their purpose, subject to the [deletion safeguards](#authority-within-the-lode). You can retire each sub-plan as its part finishes. Archive a plan if it still helps explain the work as a whole. Mark its status and link to it from the map as background.
+1. Move continuing work to an active plan or the summary. Update any parent plan and remove the closed plan from active lists. Replace task links with links to results where available.
+2. If the plan still helps explain the work as a whole, mark its final status, move it to `memory/plans/archive/` or the project’s equivalent and link to it from the map as background. Otherwise, [delete it safely](#authority-within-the-lode).
 
 ## Review the Lode periodically
 
-Suggest a separate review from time to time, taking the project’s size and pace into account. Outdated guidance, duplicate explanations, broken links or difficulty finding earlier decisions can signal a wider problem. Tell the user what you’ve noticed and where you’d start.
+Suggest a separate review as project size and pace warrant. Explain what you noticed and how to investigate.
 
-When the user asks for a review or accepts your suggestion, include subjects that day-to-day work rarely touches. Work through a large Lode in sections. Check what still applies, consolidate duplicates, trim obsolete detail and repair links. Judge older material by what it still explains. [Report discrepancies](#discuss-discrepancies-before-acting) and pause only the edits that depend on resolving them.
+Agree the scope and what you may change independently. The request or existing instructions may suffice. Discuss consequential choices unless delegated.
+
+Include rarely visited topics. Review large Lodes in sections. Check what still applies and what older material still explains. Within scope, merge duplicates, trim obsolete detail and fix links. [Report discrepancies](#discuss-discrepancies-before-acting). You can group non-urgent questions for later.
 
 ## Leave the next session a starting point
 
-As work progresses, keep enough context in the relevant plan for someone to resume even if the session ends unexpectedly. For work without a plan, keep the current position and any agreed next step in the summary. Include details such as a blocker, a hypothesis to test or an approach already ruled out. Remove them when they cease to help.
+Keep the current position and any agreed next step in the plan, or in the summary if there’s no plan. Include enough to resume after an interruption, such as blockers, hypotheses or rejected approaches.
 
-Before finishing, check that the summary leads to the right starting point. After major changes, follow the map to check that earlier knowledge is still easy to find.
+Where it matters, record what the user authorised, any limits and what still needs agreement. Before finishing, check that the summary leads to the right starting point.
 
-When asked for a **handover**, check the summary, any relevant plans and the supporting entries. Fill any gaps and briefly explain where to resume. Point to the first question to discuss, file to read or check to run. A reply in the conversation usually suffices. Prepare a separate briefing when the recipient needs one or the project’s conventions call for it.
+After major changes, follow the map. Check that the Lode’s structure reflects how the project now fits together and that readers can still find earlier knowledge.
+
+### Handovers
+
+When asked for a **handover**, check that someone new can understand the project, find key decisions and reasons, see where work stands and pick it up without past conversations.
+
+Fill gaps and flag wider issues for separate review. Tell the user where to resume. A brief reply usually suffices. Prepare a separate briefing if needed.

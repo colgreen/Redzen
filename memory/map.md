@@ -1,6 +1,8 @@
 # Redzen subject map
 
-Use the [summary](summary.md) for current work and [terminology](terminology.md) for shared definitions. The [README project map](../README.md#redzen-project-map) is the existing type catalogue. The notes below connect its entries to callers, decisions, tests and discrepancies. The catalogue omits some areas, including [Buffers](../Redzen/Buffers/) and [discrete distributions](random-and-sampling.md#discrete-outcomes).
+Use the [summary](summary.md) for current work and [terminology](terminology.md) for shared definitions.
+
+The [README project map](../README.md#redzen-project-map) introduces selected APIs by namespace. Its examples show how to [choose an operation with a discrete distribution](../README.md#choose-an-operation-by-weight) and [fill a rented buffer with Gaussian samples](../README.md#fill-a-buffer-with-gaussian-samples). The notes below connect the APIs to callers, decisions, tests and open questions.
 
 | Subject | Where to follow it |
 | --- | --- |

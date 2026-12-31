@@ -6,7 +6,7 @@
 - [IntroSort.Sort](../Redzen/Sorting/IntroSort.cs) handles two accompanying value spans, which its comments identify as the reason for the helper. It explicitly excludes null and NaN keys. [IntroSortOfKVW](../Redzen/Sorting/IntroSortOfKVW.cs) switches to heapsort at the depth limit and handles small partitions separately. The threshold is 24 although the adjacent comment discusses 16. No measurement justifying the current value was found during setup. See [IntroSortKVWTests](../Redzen.Tests/Sorting/IntroSortKVWTests.cs).
 - [SortUtils.SortUnstable](../Redzen/Sorting/SortUtils.cs) deliberately randomises ties. It sorts first, then [shuffles](../Redzen/SpanUtils.cs) each contiguous equal group using the caller's source. The comments explain that shuffling the entire input up front would discard partial order. [SortUtilsTests](../Redzen.Tests/Sorting/SortUtilsTests.cs) covers both comparison overloads.
 
-The [README](../README.md#redzen-project-map) shows generic class names. Commits `5d00172` and `7f618fc` moved type parameters to the public methods in July 2022. The generic classes now implement them internally. The refactor also matters for the [open TimSort notice question](build-and-package.md#timsort-notices).
+The [README project map](../README.md#redzen-project-map) lists the public methods `TimSort.Sort` and `IntroSort.Sort`. The [sensor example](../README.md#sort-related-arrays-together) calls `TimSort.Sort<int, string, int>(times, sensors, values)`. Commits `5d00172` and `7f618fc` moved the type parameters from the classes to the methods in July 2022. The generic classes are now internal. The refactor also matters for the [open TimSort notice question](build-and-package.md#timsort-notices).
 
 ## Following a three-span sort
 
