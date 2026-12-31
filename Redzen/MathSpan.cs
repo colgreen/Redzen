@@ -269,12 +269,61 @@ public static class MathSpan
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="a">Span a.</param>
     /// <param name="b">Span b.</param>
-    /// <returns>The result.</returns>
-    /// <remarks>Spans a and b must have the same length.</remarks>
+    /// <returns>The mean squared difference.</returns>
+    /// <exception cref="ArgumentException">The spans have different lengths.</exception>
     public static T MeanSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
         where T : struct, INumber<T>
     {
-        return SumSquaredDelta(a, b) / T.CreateChecked(a.Length);
+        if(a.Length != b.Length)
+            throw new ArgumentException("Array lengths are not equal.");
+
+        if(typeof(T) == typeof(Half) || typeof(T) == typeof(float))
+        {
+            // Even the largest single-precision difference can be squared and
+            // accumulated in double precision for any span length.
+            double sum = 0;
+            for(int i = 0; i < a.Length; i++)
+            {
+                double diff = double.CreateChecked(a[i]) - double.CreateChecked(b[i]);
+                sum += diff * diff;
+            }
+
+            return T.CreateChecked(sum / a.Length);
+        }
+
+        if(typeof(T) == typeof(decimal))
+        {
+            try
+            {
+                return SumSquaredDelta(a, b) / T.CreateChecked(a.Length);
+            }
+            catch(OverflowException)
+            {
+                return ScaledMeanSquaredDelta(a, b, T.CreateChecked(100_000));
+            }
+        }
+
+        T total = SumSquaredDelta(a, b);
+        if(typeof(T) == typeof(double) && T.IsInfinity(total))
+            return ScaledMeanSquaredDelta(a, b, T.CreateChecked(65_536));
+
+        return total / T.CreateChecked(a.Length);
+    }
+
+    private static T ScaledMeanSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, T scale)
+        where T : struct, INumber<T>
+    {
+        // Only retry on overflow, so small squares normally retain their precision.
+        // In either radix, scale² exceeds int.MaxValue. The scaled sum therefore
+        // fits whenever the unscaled mean does.
+        T sum = T.Zero;
+        for(int i = 0; i < a.Length; i++)
+        {
+            T diff = (a[i] - b[i]) / scale;
+            sum += diff * diff;
+        }
+
+        return (sum / T.CreateChecked(a.Length)) * (scale * scale);
     }
 
     /// <summary>
