@@ -51,7 +51,9 @@ The original [MathSpan](../Redzen/MathSpan.cs) median tests used small central v
 
 **Floating-point medians.** Add first to retain tiny values, then halve. For overflowing finite binary pairs, halve the terms before adding. For large decimals of the same sign, add half the difference to the first term to avoid an exception. Tests cover both signs, subnormals, infinities and decimal rounding.
 
-For reductions, decide which intermediate overflow and rounding guarantees to make. `Mean` and `MeanSquaredDelta` accumulate and convert the length in `T`. Even two zero-filled byte spans of length 256 throw during length conversion in the latter.
+**Means.** [MathSpanMeanTests](../Redzen.Tests/MathSpanMeanTests.cs) covers cancellation, non-finite values and lengths beyond the exact integer range of Half. `Mean` now uses the [rolling buffer's compensated sum](../Redzen/Numerics/CompensatedSum.cs) for Half, float and double. Correct the final division with its remainder. Five maximum doubles gave a mean one representable number too low without this step. A sweep of lengths 1–10,000 now retains the constant in both APIs. Decimal means accumulate integer quotients and remainders separately. The empty mean stays zero. This favours accuracy over the previous vectorised sum for ordinary means.
+
+`MeanSquaredDelta` accumulates and converts the length in `T`. Even two zero-filled byte spans of length 256 threw during length conversion in the review.
 
 **Open NaN rule.** With doubles `[0,-42,2,3,4,NaN,6,7]`, `Min` and the minimum from `MinMax` were 0 with 128- or 256-bit vectors and −42 with `DOTNET_EnableHWIntrinsic=0`. A NaN in a later vector can discard a finite extreme in the same lane. Decide whether to ignore or propagate NaNs consistently, including `Max`. For comparison, finite integer-valued doubles at lengths 1–129 matched scalar calculations for extrema, sums, squares, squared deltas, clipping and multiplication in all three runs.
 

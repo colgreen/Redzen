@@ -1,6 +1,7 @@
 ﻿// This file is part of the Redzen code library; Copyright Colin D. Green.
 // See LICENSE.txt for details.
 using System.Numerics;
+using Redzen.Numerics;
 
 namespace Redzen;
 
@@ -225,11 +226,41 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The sum of the elements.</returns>
+    /// <returns>The arithmetic mean, or zero if the span is empty.</returns>
+    /// <remarks>Binary floating-point values are accumulated with compensation in double precision.</remarks>
     public static T Mean<T>(ReadOnlySpan<T> s)
         where T : struct, IFloatingPoint<T>
     {
-        return s.Length != 0 ? Sum(s) / T.CreateChecked(s.Length) : T.Zero;
+        if(s.IsEmpty)
+            return T.Zero;
+
+        if(typeof(T) == typeof(decimal))
+        {
+            // Split each term into an integer quotient and a remainder. The quotients
+            // fit even if all values are decimal.MaxValue. Remainders total at most n².
+            decimal whole = 0;
+            decimal remainder = 0;
+            foreach(T value in s)
+            {
+                decimal x = decimal.CreateChecked(value);
+                decimal rem = x % s.Length;
+                whole += (x - rem) / s.Length;
+                remainder += rem;
+            }
+
+            return T.CreateChecked(whole + (remainder / s.Length));
+        }
+
+        if(typeof(T) == typeof(double) || typeof(T) == typeof(float) || typeof(T) == typeof(Half))
+        {
+            CompensatedSum sum = default;
+            foreach(T value in s)
+                sum.Add(double.CreateChecked(value));
+
+            return T.CreateChecked(sum.Mean(s.Length));
+        }
+
+        return Sum(s) / T.CreateChecked(s.Length);
     }
 
     /// <summary>

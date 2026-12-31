@@ -71,6 +71,15 @@ public class CircularBufferWithStatsTests
     }
 
     [Fact]
+    public void ConstantMaximumRetainsItsMean()
+    {
+        var buffer = new CircularBufferWithStats<double>(5);
+        for(int i=0; i < 5; i++)
+            buffer.Enqueue(double.MaxValue);
+        Assert.Equal(double.MaxValue, buffer.Mean);
+    }
+
+    [Fact]
     public void RemovingOverflowingValuesRestoresSubnormals()
     {
         var buffer = new CircularBufferWithStats<double>(4);

@@ -21,6 +21,15 @@ internal struct CompensatedSum
     public readonly double Mean(int count)
     {
         double mean = (_sum + _correction) / count;
+        if(_correction != 0 && double.IsFinite(_sum))
+        {
+            // Recover the division remainder before rounding away the correction.
+            if(double.IsFinite(mean))
+                mean += (Math.FusedMultiplyAdd(-mean, count, _sum) + _correction) / count;
+            else
+                mean = (_sum / count) + (_correction / count);
+        }
+
         return IsScaled ? mean * Scale : mean;
     }
 
