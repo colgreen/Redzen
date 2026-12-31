@@ -10,13 +10,15 @@ namespace Redzen.Buffers;
 /// </summary>
 /// <typeparam name="T">Array/Span element type.</typeparam>
 /// <remarks>
-/// This type is <see cref="IDisposable"/>; calling <see cref="IDisposable.Dispose"/> will result in the wrapped
-/// rented array being returned to <see cref="ArrayPool{T}.Shared"/>.
+/// Each rental has a single owner. Copying this struct shares the same array.
+/// Dispose the owner exactly once after the last use of any span. Disposing a copy as well
+/// can return the same array to the pool twice. Do not use any copy or span after disposal.
+/// The default value has an empty span and can be disposed safely.
 /// </remarks>
 public readonly struct RentedArray<T> : IDisposable
 {
     private readonly int _length;
-    private readonly T[] _arr;
+    private readonly T[]? _arr;
 
     /// <summary>
     /// Constructs a new <see cref="RentedArray{T}"/> that provides a <see cref="Span{T}"/> of the specified length.
@@ -41,6 +43,7 @@ public readonly struct RentedArray<T> : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        ArrayPool<T>.Shared.Return(_arr);
+        if(_arr is not null)
+            ArrayPool<T>.Shared.Return(_arr);
     }
 }

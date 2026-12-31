@@ -5,6 +5,14 @@ namespace Redzen.Buffers;
 
 public class RentedArraySpanTests
 {
+    [Fact]
+    public void DefaultRentalHasNoStorageToReturn()
+    {
+        RentedArray<int> rental = default;
+        Assert.True(rental.AsSpan().IsEmpty);
+        rental.Dispose();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(10)]
