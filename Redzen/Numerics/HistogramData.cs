@@ -9,7 +9,7 @@ namespace Redzen.Numerics;
 /// </summary>
 public sealed class HistogramData : IDisposable
 {
-    private readonly HistogramBin[] _binArr;
+    private HistogramBin[]? _binArr;
 
     /// <summary>
     /// Gets the number of bins in the histogram.
@@ -54,14 +54,16 @@ public sealed class HistogramData : IDisposable
 
     /// <summary>
     /// Get a span that contains the histogram bin data.
-    /// Each element of the span represents a single bin.
+    /// Each element of the span represents a single bin. The span is valid only until disposal.
     /// </summary>
     /// <returns>
     /// A <see cref="Span{T}"/> that contains the histogram bin data.
     /// </returns>
     public Span<HistogramBin> GetBinSpan()
     {
-        return _binArr.AsSpan(0, BinCount);
+        var binArr = _binArr;
+        ObjectDisposedException.ThrowIf(binArr is null, this);
+        return binArr.AsSpan(0, BinCount);
     }
 
     /// <summary>
@@ -83,7 +85,9 @@ public sealed class HistogramData : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        ArrayPool<HistogramBin>.Shared.Return(_binArr);
+        var binArr = Interlocked.Exchange(ref _binArr, null);
+        if(binArr is not null)
+            ArrayPool<HistogramBin>.Shared.Return(binArr);
     }
 
     /// <summary>

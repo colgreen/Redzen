@@ -7,6 +7,20 @@ namespace Redzen.Numerics;
 public class HistogramDataTests
 {
     [Fact]
+    public void DisposeReturnsBinsOnlyOnce()
+    {
+        var data = HistogramData.BuildHistogramData([1d]);
+        data.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => data.GetBinSpan());
+        data.Dispose();
+
+        using var first = HistogramData.BuildHistogramData([2d]);
+        using var second = HistogramData.BuildHistogramData([3d]);
+        Assert.False(first.GetBinSpan().Overlaps(second.GetBinSpan()));
+        Assert.Equal(2d, first.GetBinSpan()[0].LowerBound);
+    }
+
+    [Fact]
     public void EachBuildStartsWithEmptyCounters()
     {
         double[] values = [0, 0.25, 0.5, 0.75, 1];
