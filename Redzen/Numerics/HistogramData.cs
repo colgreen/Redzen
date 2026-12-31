@@ -152,7 +152,7 @@ public sealed class HistogramData : IDisposable
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(binCount);
         MathSpan.MinMax(vals, out double min, out double max);
-        if(!double.IsFinite(min) || !double.IsFinite(max) || vals.Contains(double.NaN))
+        if(!double.IsFinite(min) || !double.IsFinite(max))
             throw new ArgumentException("Histogram values must be finite.", nameof(vals));
 
         // Note. each bin's range has interval [low,high), i.e. samples exactly equal to 'high' will fall

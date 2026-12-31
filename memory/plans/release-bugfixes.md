@@ -4,7 +4,7 @@
 
 ## Batches
 
-**In progress — batch 6.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
+**In progress — batch 7.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
@@ -13,8 +13,8 @@
 | 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Done · 636 passed, 1 skipped |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Done · 682 passed, 1 skipped |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Done · 761 passed, 1 skipped |
-| 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | In progress |
-| 7. Sorting and benchmarks | Span overlap, workspace, ordering and stability tests, single-precision workloads | Planned |
+| 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | Done · 795 passed, 1 skipped |
+| 7. Sorting and benchmarks | Span overlap, workspace, ordering and stability tests, single-precision workloads | In progress |
 | 8. Release verification | Full suite, compatibility review, package contents and consumer examples | Planned |
 
 Keep each fix independently reviewable with its own failing regression and targeted tests. At each batch boundary run the [Release build and full suite](../../AGENTS.md#checks-from-the-solution-root), review the changes and update this table and the subject notes. Record decisions and deferrals as they arise.
@@ -57,7 +57,7 @@ The findings below describe the reviewed baseline and are grouped by priority ac
 
 - **Sorting.** [New overlap cases](../sorting.md#input-restrictions-and-mutation) replace keys with payloads when TimSort work arrays alias, or detach values when both payloads are the same span. IntroSort can mutate before rejecting mismatched lengths. Validate lengths and reject unsupported overlap before moving records. Specify null and NaN rules for TimSort and the sort helpers. For the [known workspace discrepancy](../sorting.md#reusing-workspace), check that all three forms return reusable arrays large enough for a 512-element merge. The current result is 256.
 - **Random compatibility.** Batch 4 repaired [legacy XorShift](../random-and-sampling.md#half-precision-on-the-legacy-generator), aligned [HighRes and factory documentation](../random-and-sampling.md#from-a-seed-to-a-gaussian-sample), verified [variant references](../random-and-sampling.md#seeds-and-integer-ranges) and retained [weight validation and near-zero fallback](../random-and-sampling.md#discrete-outcomes). Flag seeded changes in XorShift, stateless Box-Muller, scaled uniforms and discrete draws. HighRes low-end changes were observed only on scripted inputs.
-- **Numerical policies.** [New scalar and SIMD differences](../numerics.md#overflow-and-scalar-agreement) affect extrema with NaN and clipping with inverted bounds. Define `MeanSquaredDelta` on empty spans and [rolling sum accuracy](../collections-and-structures.md#ring-state-after-removal-or-rejection) after removing a large or non-finite value. Align XML return descriptions with the chosen rules.
+- **Numerical policies.** Batch 6 made [extrema and clipping](../numerics.md#overflow-and-scalar-agreement) consistent across scalar and SIMD paths. By owner decision, propagate NaN in all extrema, return zero for two empty inputs to `MeanSquaredDelta` and throw on an unrepresentable integer result. Batch 5 addressed [rolling sum accuracy](../collections-and-structures.md#ring-state-after-removal-or-rejection).
 - **Stream limits.** [Fixed in batch 2](../io.md#truncated-bytes-can-reappear). Validate positive block sizes, check seeks before narrowing and reject resizing after disposal.
 - **Collection contracts.** Batch 5 kept [ID exhaustion](../collections-and-structures.md#fixed-capacity-and-ids), corrected rolling statistics and made [compact counts and bit lengths](../collections-and-structures.md#compact-representations) consistent. The owner agreed to reject covariant reference storage and change combined list range failures to `ArgumentException`. See [list and search boundaries](../collections-and-structures.md#views-of-existing-storage).
 

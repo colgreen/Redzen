@@ -61,11 +61,11 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The minimum value in the span.</returns>
+    /// <returns>The minimum value, or NaN if any element is NaN.</returns>
     public static T Min<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
-        if(s.Length == 0) throw new ArgumentException("Empty span. Span must have one or elements.", nameof(s));
+        if(s.Length == 0) throw new ArgumentException("The span must contain at least one element.", nameof(s));
 
         T min;
 
@@ -74,12 +74,18 @@ public static class MathSpan
         if(Vector.IsHardwareAccelerated && Vector<T>.IsSupported && (s.Length >= Vector<T>.Count << 1))
         {
             var minVec = new Vector<T>(s);
+            if(ContainsNaN(minVec))
+                return T.CreateChecked(double.NaN);
+
             s = s.Slice(Vector<T>.Count);
 
             // Loop over vector sized slices.
             do
             {
                 var vec = new Vector<T>(s);
+                if(ContainsNaN(vec))
+                    return T.CreateChecked(double.NaN);
+
                 minVec = Vector.Min(minVec, vec);
                 s = s.Slice(Vector<T>.Count);
             }
@@ -103,6 +109,9 @@ public static class MathSpan
         // otherwise it handles all elements.
         for(int i = 0; i < s.Length; i++)
         {
+            if(T.IsNaN(s[i]))
+                return s[i];
+
             if(s[i] < min)
                 min = s[i];
         }
@@ -115,11 +124,11 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The maximum value in the span.</returns>
+    /// <returns>The maximum value, or NaN if any element is NaN.</returns>
     public static T Max<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
-        if(s.Length == 0) throw new ArgumentException("Empty span. Span must have one or elements.", nameof(s));
+        if(s.Length == 0) throw new ArgumentException("The span must contain at least one element.", nameof(s));
 
         T max;
 
@@ -128,12 +137,18 @@ public static class MathSpan
         if(Vector.IsHardwareAccelerated && Vector<T>.IsSupported && (s.Length >= Vector<T>.Count << 1))
         {
             var maxVec = new Vector<T>(s);
+            if(ContainsNaN(maxVec))
+                return T.CreateChecked(double.NaN);
+
             s = s.Slice(Vector<T>.Count);
 
             // Loop over vector sized slices.
             do
             {
                 var vec = new Vector<T>(s);
+                if(ContainsNaN(vec))
+                    return T.CreateChecked(double.NaN);
+
                 maxVec = Vector.Max(maxVec, vec);
                 s = s.Slice(Vector<T>.Count);
             }
@@ -157,6 +172,9 @@ public static class MathSpan
         // otherwise it handles all elements.
         for(int i = 0; i < s.Length; i++)
         {
+            if(T.IsNaN(s[i]))
+                return s[i];
+
             if(s[i] > max)
                 max = s[i];
         }
@@ -169,25 +187,37 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <param name="min">Returns the minimum value in the span.</param>
-    /// <param name="max">Returns the maximum value in the span.</param>
+    /// <param name="min">The minimum value, or NaN if any element is NaN.</param>
+    /// <param name="max">The maximum value, or NaN if any element is NaN.</param>
     public static void MinMax<T>(ReadOnlySpan<T> s, out T min, out T max)
         where T : struct, INumber<T>
     {
-        if(s.Length == 0) throw new ArgumentException("Empty span. Span must have one or elements.", nameof(s));
+        if(s.Length == 0) throw new ArgumentException("The span must contain at least one element.", nameof(s));
 
         // Run the vectorised code only if the hardware acceleration is available, and there are
         // enough span elements to utilise it.
         if(Vector.IsHardwareAccelerated && Vector<T>.IsSupported && (s.Length >= Vector<T>.Count << 1))
         {
             var minVec = new Vector<T>(s);
-            var maxVec = new Vector<T>(s);
+            if(ContainsNaN(minVec))
+            {
+                min = max = T.CreateChecked(double.NaN);
+                return;
+            }
+
+            var maxVec = minVec;
             s = s.Slice(Vector<T>.Count);
 
             // Loop over vector sized slices.
             do
             {
                 var vec = new Vector<T>(s);
+                if(ContainsNaN(vec))
+                {
+                    min = max = T.CreateChecked(double.NaN);
+                    return;
+                }
+
                 minVec = Vector.Min(minVec, vec);
                 maxVec = Vector.Max(maxVec, vec);
                 s = s.Slice(Vector<T>.Count);
@@ -214,11 +244,25 @@ public static class MathSpan
         for(int i = 0; i < s.Length; i++)
         {
             T val = s[i];
+            if(T.IsNaN(val))
+            {
+                min = max = val;
+                return;
+            }
+
             if(val < min)
                 min = val;
             else if(val > max)
                 max = val;
         }
+    }
+
+    private static bool ContainsNaN<T>(Vector<T> values)
+        where T : struct
+    {
+        // Check each input vector before Min or Max can overwrite a NaN lane.
+        return (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+            && !Vector.EqualsAll(values, values);
     }
 
     /// <summary>
@@ -375,7 +419,7 @@ public static class MathSpan
     public static double MedianOfSortedIntegers<T>(ReadOnlySpan<T> s)
         where T : struct, IBinaryInteger<T>
     {
-        if(s.Length == 0) throw new ArgumentException("Empty span. Span must have one or elements.", nameof(s));
+        if(s.Length == 0) throw new ArgumentException("The span must contain at least one element.", nameof(s));
 
         if(s.Length == 1)
             return double.CreateChecked(s[0]);
@@ -433,7 +477,7 @@ public static class MathSpan
     public static T MedianOfSorted<T>(ReadOnlySpan<T> s)
         where T : struct, IFloatingPoint<T>
     {
-        if(s.Length == 0) throw new ArgumentException("Empty span. Span must have one or elements.", nameof(s));
+        if(s.Length == 0) throw new ArgumentException("The span must contain at least one element.", nameof(s));
 
         if(s.Length == 1)
             return s[0];
