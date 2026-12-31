@@ -9,27 +9,93 @@ public class MemoryBlockStreamTests
     [Fact]
     public void MemoryBlockStreamFuzzer()
     {
-        MemoryStream ms = new();
-        MemoryBlockStream ms2 = new();
-
-        MemoryStreamFuzzer fuzzer = new(ms, ms2, 0);
-        for(int i=0; i < 1000; i++)
+        // Recreate the fuzzer with each stream pair so it cannot operate on disposed streams.
+        for(int seed=0; seed < 10; seed++)
         {
-            fuzzer.PerformMultipleOps(100);
-            CompareState(ms, ms2);
+            using MemoryStream ms = new();
+            using MemoryBlockStream ms2 = new();
+            MemoryStreamFuzzer fuzzer = new(ms, ms2, seed);
 
-            if(ms.Length > 3e9)
+            for(int i=0; i < 100; i++)
             {
-                ms.Dispose();
-                ms2.Dispose();
-
-                ms = new MemoryStream();
-                ms2 = new MemoryBlockStream();
+                fuzzer.PerformMultipleOps(100);
+                CompareState(ms, ms2);
             }
         }
+    }
 
-        ms.Dispose();
-        ms2.Dispose();
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void WriteBeyondTruncatedEnd(bool trim, bool seek)
+    {
+        byte[] buffer = [8, 9, 10];
+        Action<Stream>[] writes =
+        [
+            stream => stream.WriteByte(9),
+            stream => stream.Write(buffer, 1, 1),
+            stream => stream.Write(buffer.AsSpan(1, 1)),
+            stream => stream.Write(buffer, 1, 0),
+            stream => stream.Write(ReadOnlySpan<byte>.Empty),
+            stream => stream.SetLength(7)
+        ];
+
+        foreach(var write in writes)
+        {
+            using MemoryStream expected = new();
+            using MemoryBlockStream actual = new(2);
+
+            foreach(Stream stream in new Stream[] { expected, actual })
+            {
+                stream.Write(buffer);
+                stream.Write(buffer);
+                stream.SetLength(1);
+                if(trim && stream is MemoryBlockStream blocks)
+                    blocks.Trim();
+
+                if(seek)
+                    stream.Seek(4, SeekOrigin.End);
+                else
+                    stream.Position = 5;
+
+                write(stream);
+            }
+
+            CompareState(expected, actual);
+            actual.Position = 0;
+            byte[] read = new byte[actual.Length];
+            actual.ReadExactly(read);
+            Assert.Equal(expected.ToArray(), read);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyWriteBeyondCapacity(bool useSpan)
+    {
+        using MemoryBlockStream stream = new(2);
+        stream.Seek(4, SeekOrigin.Begin);
+
+        if(useSpan)
+            stream.Write(ReadOnlySpan<byte>.Empty);
+        else
+            stream.Write(Array.Empty<byte>(), 0, 0);
+
+        Assert.Equal(4, stream.Position);
+        Assert.Equal(4, stream.Length);
+        Assert.Equal(new byte[4], stream.ToArray());
+    }
+
+    [Fact]
+    public void SetSameLengthClampsPosition()
+    {
+        using MemoryBlockStream stream = new();
+        stream.Seek(1, SeekOrigin.Begin);
+        stream.SetLength(0);
+        Assert.Equal(0, stream.Position);
     }
 
     [Fact]

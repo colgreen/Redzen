@@ -4,12 +4,12 @@
 
 ## Batches
 
-**Next — batch 2.** The owner agreed to [replace files only after successful initialisation](../io.md#file-creation-and-replacement) and to commit each tested fix separately.
+**In progress — batch 2.** The owner agreed to [replace files only after successful initialisation](../io.md#file-creation-and-replacement) and to commit each tested fix separately.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
 | 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Done · 592 passed, 1 skipped |
-| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Next |
+| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Stream gaps fixed |
 | 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Planned |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Planned |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Planned |

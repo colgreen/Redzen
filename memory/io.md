@@ -12,21 +12,19 @@ The path-only constructor now rejects lengths above `int.MaxValue` with `IOExcep
 
 ## Block storage and stream semantics
 
-[MemoryBlockStream](../Redzen/IO/MemoryBlockStream.cs) adds blocks (8,192 bytes by default) so growth can avoid recopying all the previous bytes. Position and length are separate 32-bit fields. Shortening the stream can leave allocated blocks in place. `Trim` releases excess blocks, `SetLength` clears spare capacity on extension, and `ToArray` copies the logical contents regardless of position.
+[MemoryBlockStream](../Redzen/IO/MemoryBlockStream.cs) adds blocks (8,192 bytes by default) so growth can avoid recopying all the previous bytes. Position and length are separate 32-bit fields. Shortening the stream can leave allocated blocks in place. `Trim` releases excess blocks, extension clears any gap before exposing new bytes, and `ToArray` copies the logical contents regardless of position.
 
 [StreamHelper](../Redzen/IO/StreamHelper.cs) uses that stream in `ReadToByteArray`. Its `Read` loops over short reads until the span fills or the stream ends. `ReadFill` throws on an early end.
 
 The [README project map](../README.md#redzen-project-map) lists [NonClosingStream](../Redzen/IO/NonClosingStream.cs) under `Redzen.IO`. Closing the wrapper flushes the underlying stream and leaves it open. Commit `ca7e836` renamed the wrapper from `NonClosingStreamWrapper`.
 
-**Open discrepancy with MemoryStream.** On an empty stream, call `Seek(1, SeekOrigin.Begin)`, `Write(Array.Empty<byte>(), 0, 0)`, then `ToArray()`. On .NET 8 both streams reported length 1. `MemoryStream` yielded one zero byte. `MemoryBlockStream` threw `ArgumentOutOfRangeException` copying a missing block. Both zero-length write branches deliberately extend length to mimic `MemoryStream`. Unlike the position setter, `Seek` can advance beyond allocated storage without ensuring capacity.
+**Batch 2.** Seeking or setting position alone does not allocate. All write paths, including zero-byte writes, ensure the logical contents are backed by storage. An empty write after `Seek(1, Begin)` now yields a single zero byte, matching `MemoryStream`. Setting length also clamps a position past the end when the length is unchanged.
 
-[MemoryBlockStreamTests](../Redzen.Tests/IO/MemoryBlockStreamTests.cs) compares position and bytes after batches of seeded operations. The [fuzzer](../Redzen.Tests/IO/MemoryStreamFuzzer.cs) samples operations from a [discrete distribution](random-and-sampling.md#discrete-outcomes), checks read lengths and contents, and uses offsets within the stream. Its `dice >= 0.33 || dice < 0.66` branch consumes every remaining case, so it never reaches `SeekOrigin.End`. The separate `WriteZeroBytes` case stays at or within the end. These tests leave the seek-past-end example open.
-
-The test also tries to reset its streams above three billion bytes. That exceeds the 32-bit length limit, and replacing the local variables would still leave the fuzzer pointing at disposed streams. Exercise a small reset limit and recreate the fuzzer when replacing the streams. The byte-array comparisons here do enforce order, unlike the [integer sort assertions](sorting.md#following-a-three-span-sort).
+[MemoryBlockStreamTests](../Redzen.Tests/IO/MemoryBlockStreamTests.cs) compares 100,000 operations over ten seeded stream pairs. Each pair gets a new [fuzzer](../Redzen.Tests/IO/MemoryStreamFuzzer.cs). It uses a [discrete distribution](random-and-sampling.md#discrete-outcomes) to select operations. Choosing a target and then a seek origin covers backward movement, end-relative seeks and gaps. The earlier branch never reached `SeekOrigin.End`. The expanded fuzzer caught a read mismatch before the fix.
 
 ### Truncated bytes can reappear
 
-**Observed on .NET 8.** For each row, write `[1,2,3,4]` to a fresh stream, call `SetLength(1)`, then `Seek(3, SeekOrigin.Begin)`. Compare `ToArray()` in order.
+**Before batch 2 on .NET 8.** For each row, write `[1,2,3,4]` to a fresh stream, call `SetLength(1)`, then `Seek(3, SeekOrigin.Begin)`. Compare `ToArray()` in order.
 
 | Final operation | `MemoryBlockStream(2)` | `MemoryStream` |
 | --- | --- | --- |
@@ -34,9 +32,9 @@ The test also tries to reset its streams above three billion bytes. That exceeds
 | Write an empty array slice or span | `[1,2,3]` | `[1,0,0]` |
 | `SetLength(4)` | `[1,0,0,0]` | `[1,0,0,0]` |
 
-Only explicit length extension clears spare capacity. A write after a gap can expose bytes discarded by truncation. A zero-byte write can also leave the length larger than capacity, as above. Exercise both ways of moving the position, with and without `Trim`, and compare reads as well as copies.
+The regression checks now match the right column. Both positioning methods are covered, with and without `Trim`. Only retained blocks need clearing, and only between the old length and the next write or requested length. Fresh blocks already contain zeroes.
 
-Other independent differences on fresh streams are worth testing alongside the gap. After `Seek(1, Begin)`, `SetLength(0)` leaves position 1 instead of 0. `Seek(-4294967296L, Current)` succeeds at 0 instead of throwing. The current and end branches narrow before checking. `SetLength(2)` after disposal still creates two readable bytes via `ToArray()`. Block sizes 0 and −1 are accepted, then the first `WriteByte` fails with `DivideByZeroException` and `ArgumentOutOfRangeException` respectively.
+Other boundary cases remain open. `Seek(-4294967296L, Current)` succeeds at 0 instead of throwing. The current and end branches narrow before checking. `SetLength(2)` after disposal still creates two readable bytes via `ToArray()`. Block sizes 0 and −1 are accepted, then the first `WriteByte` fails with `DivideByZeroException` and `ArgumentOutOfRangeException` respectively.
 
 ## Two Base64 formats
 

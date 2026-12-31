@@ -55,7 +55,7 @@ public sealed class MemoryBlockStream : Stream
     /// <summary>
     /// Gets the MemoryBlockStream current capacity.
     /// </summary>
-    private int Capacity => _blockList.Count * _blockSize;
+    private long Capacity => (long)_blockList.Count * _blockSize;
 
     /// <inheritdoc/>
     public override bool CanRead => _isOpen;
@@ -84,9 +84,6 @@ public sealed class MemoryBlockStream : Stream
 
             if(value > (long)int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(value), "Stream length must be non-negative and less than 2^31-1.");
-
-            if(value > _length)
-                EnsureCapacity((int)value);
 
             _position = (int)value;
         }
@@ -160,26 +157,16 @@ public sealed class MemoryBlockStream : Stream
     {
         ObjectDisposedException.ThrowIf(!_isOpen, this);
 
-        if(buffer.Length == 0)
-        {
-            // Note. In principle there should be nothing to do here, i.e. no state change to the memory stream.
-            // However, MemoryStream *will* update its state here in one specific scenario, where the Position is
-            // beyond the end of the stream (i.e. greater than Length), Writing zero bytes will cause the Length
-            // to increase to match the Position.
-            if(_position > _length)
-                _length = _position;
-
-            return;
-        }
-
-        // Determine new position (post write).
+        // MemoryStream extends to the current position even on a zero-byte write.
         int endPos = _position + buffer.Length;
-
-        // Check for overflow
         if(endPos < 0) throw new IOException("Stream was too long.");
 
-        // Ensure there are enough blocks ready to write all of the provided data into.
-        EnsureCapacity(endPos);
+        EnsureCapacity(endPos, _position);
+        if(buffer.IsEmpty)
+        {
+            _length = Math.Max(_length, _position);
+            return;
+        }
 
         // Write the bytes into the stream.
         int blockIdx = _position / _blockSize;
@@ -196,33 +183,7 @@ public sealed class MemoryBlockStream : Stream
         if((buffer.Length - offset) < count)
             throw new ArgumentException("Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.");
 
-        ObjectDisposedException.ThrowIf(!_isOpen, this);
-
-        if(count == 0)
-        {
-            // Note. In principle there should be nothing to do here, i.e. no state change to the memory stream.
-            // However, MemoryStream *will* update its state here in one specific scenario, where the Position is
-            // beyond the end of the stream (i.e. greater than Length), Writing zero bytes will cause the Length
-            // to increase to match the Position.
-            if(_position > _length)
-                _length = _position;
-
-            return;
-        }
-
-        // Determine new position (post write).
-        int endPos = _position + count;
-
-        // Check for overflow
-        if(endPos < 0) throw new IOException("Stream was too long.");
-
-        // Ensure there are enough blocks ready to write all of the provided data into.
-        EnsureCapacity(endPos);
-
-        // Write the bytes into the stream.
-        int blockIdx = _position / _blockSize;
-        int blockOffset = _position % _blockSize;
-        WriteInner(buffer.AsSpan(offset, count), blockIdx, blockOffset);
+        Write(buffer.AsSpan(offset, count));
     }
 
     /// <inheritdoc/>
@@ -237,7 +198,7 @@ public sealed class MemoryBlockStream : Stream
         if(endPos < 0) throw new IOException("Stream was too long.");
 
         // Ensure there is capacity to write the byte into.
-        EnsureCapacity(endPos);
+        EnsureCapacity(endPos, _position);
 
         // Write the byte into the stream.
         int blkIdx = _position / _blockSize;
@@ -298,28 +259,10 @@ public sealed class MemoryBlockStream : Stream
             throw new ArgumentOutOfRangeException(nameof(value), "Stream length must be non-negative and less than 2^31 - 1.");
 
         int newLength = (int)value;
-        if(newLength == _length)
-        {   // Do nothing.
-            return;
-        }
-
         if(newLength > _length)
-        {
-            // Handle case where new length is beyond the current length.
-            // Ensure that any existing capacity after _length is zeroed.
-            ZeroSpareCapacity();
+            EnsureCapacity(newLength, newLength);
 
-            // Grow the capacity to ensure _length is within the bounds of allocated space that can be read.
-            // Note. newly created blocks are zeroed by default.
-            EnsureCapacity(newLength);
-
-            // Set new length.
-            _length = newLength;
-        }
-        else if(newLength < _length)
-        {
-            _length = newLength;
-        }
+        _length = newLength;
 
         // 'Snap back' the position. This is done to mimic the behaviour of MemoryStream, although the reason for doing this is
         // unclear since setting Position directly allows a position beyond the end of the stream.
@@ -380,13 +323,16 @@ public sealed class MemoryBlockStream : Stream
         base.Dispose(disposing);
     }
 
-    private void EnsureCapacity(int value)
+    // Initialise only the gap in existing blocks. New blocks are already zeroed.
+    private void EnsureCapacity(int value, int clearTo)
     {
+        if(clearTo > _length)
+            ClearGap(clearTo);
+
         if(value > Capacity)
         {
-            int blockCount = (value / _blockSize) + 1;
-            int createCount = blockCount - _blockList.Count;
-            for(int i=0; i < createCount; i++)
+            int blockCount = ((value - 1) / _blockSize) + 1;
+            while(_blockList.Count < blockCount)
                 _blockList.Add(new byte[_blockSize]);
         }
     }
@@ -473,25 +419,19 @@ public sealed class MemoryBlockStream : Stream
             _length = _position;
     }
 
-    /// <summary>
-    /// Ensure that any existing capacity after _length is zeroed.
-    /// </summary>
-    private void ZeroSpareCapacity()
+    private void ClearGap(int end)
     {
-        // Handle tail of the first block to zero/reset.
         int blockIdx = _length / _blockSize;
-        if(blockIdx == _blockList.Count)
-            return;
-
         int blockOffset = _length % _blockSize;
-        byte[] blk = _blockList[blockIdx];
-        Array.Clear(blk, blockOffset, _blockSize - blockOffset);
+        int remaining = end - _length;
 
-        // Zero any further blocks.
-        for(blockIdx++; blockIdx < _blockList.Count; blockIdx++)
+        while(remaining > 0 && blockIdx < _blockList.Count)
         {
-            blk = _blockList[blockIdx];
-            Array.Clear(blk, 0, _blockSize);
+            int count = Math.Min(remaining, _blockSize - blockOffset);
+            Array.Clear(_blockList[blockIdx], blockOffset, count);
+            remaining -= count;
+            blockIdx++;
+            blockOffset = 0;
         }
     }
 }

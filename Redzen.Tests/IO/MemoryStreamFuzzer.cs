@@ -31,17 +31,6 @@ public class MemoryStreamFuzzer
         _strmA = strmA;
         _strmB = strmB;
         _rng = RandomDefaults.CreateRandomSource((ulong)seed);
-        _opDistribution = new DiscreteDistribution<double>(
-            [
-                0.688,  // Write
-                0.05,   // Write byte
-                0.05,   // Change read/write head position.
-                0.05,   // SetLength
-                0.05,   // Seek
-                0.002,  // Trim
-                0.01,   // Read byte
-                0.1,    // Read
-            ]);
     }
 
     public void PerformMultipleOps(int count)
@@ -156,33 +145,18 @@ public class MemoryStreamFuzzer
 
     private void PerformMutationOp_Seek()
     {
-        int currPos = (int)_strmA.Position;
-        int currLen = (int)_strmA.Length;
+        // Include backwards seeks and positions beyond the end of the stream.
+        long target = _rng.Next((int)_strmA.Length + 300);
+        var origin = (SeekOrigin)_rng.Next(3);
+        long offset = origin switch
+        {
+            SeekOrigin.Begin => target,
+            SeekOrigin.Current => target - _strmA.Position,
+            _ => target - _strmA.Length
+        };
 
-        double dice = _rng.NextDouble();
-        if(dice < 0.33)
-        {
-            // Begin.
-            int offset = (int)(_rng.NextDouble() * currLen);
-            _strmA.Seek(offset, SeekOrigin.Begin);
-            _strmB.Seek(offset, SeekOrigin.Begin);
-            Debug.WriteLine($"Seek({offset}, SeekOrigin.Begin) (pos was {currPos})");
-        }
-        else if(dice >= 0.33 || dice < 0.66)
-        {
-            // Current.
-            int offset = (int)(_rng.NextDouble() * (currLen - currPos));
-            _strmA.Seek(offset, SeekOrigin.Current);
-            _strmB.Seek(offset, SeekOrigin.Current);
-            Debug.WriteLine($"Seek({offset}, SeekOrigin.Current) (pos was {currPos})");
-        }
-        else
-        {
-            // End.
-            int offset = -(int)(_rng.NextDouble() * currLen);
-            _strmA.Seek(offset, SeekOrigin.End);
-            _strmB.Seek(offset, SeekOrigin.End);
-            Debug.WriteLine($"Seek({offset}, SeekOrigin.End) (pos was {currPos})");
-        }
+        _strmA.Seek(offset, origin);
+        _strmB.Seek(offset, origin);
+        Debug.WriteLine($"Seek({offset}, SeekOrigin.{origin})");
     }
 }
