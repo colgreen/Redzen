@@ -32,9 +32,10 @@ public class CircularBuffer<T>
     /// <summary>
     /// Constructs a circular buffer with the specified capacity.
     /// </summary>
-    /// <param name="capacity">Circular buffer capacity.</param>
+    /// <param name="capacity">The positive capacity of the circular buffer.</param>
     public CircularBuffer(int capacity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         _buff = new T[capacity];
         _headIdx = _tailIdx = -1;
     }
@@ -61,15 +62,16 @@ public class CircularBuffer<T>
     }
 
     /// <summary>
-    /// Gets or sets an item at the specified index. The setter can only be used to replace an existing item, it
-    /// cannot insert a new item at an arbitrary index.
+    /// Gets an item at the specified index.
     /// </summary>
     /// <param name="idx">Buffer index, relative to the first (oldest) item in the buffer.</param>
+    /// <exception cref="InvalidOperationException">The buffer is empty.</exception>
+    /// <exception cref="IndexOutOfRangeException">The index is outside the live elements.</exception>
     public T this[int idx]
     {
         get
         {
-            if (idx < 0)
+            if(idx < 0)
                 throw new IndexOutOfRangeException();
 
             if(_tailIdx == -1)
@@ -77,16 +79,12 @@ public class CircularBuffer<T>
                 throw new InvalidOperationException("buffer is empty.");
             }
 
-            // Calc index of item to retrieve.
-            idx += _tailIdx;
-            if(idx >= _buff.Length)
-            {
-                // Wrap around.
-                idx -= _buff.Length;
-                if(idx > _headIdx)
-                    throw new IndexOutOfRangeException();
-            }
-            return _buff[idx];
+            if(idx >= Length)
+                throw new IndexOutOfRangeException();
+
+            // Split at the wrap point before adding, so even large indexes cannot overflow.
+            int untilWrap = _buff.Length - _tailIdx;
+            return _buff[idx < untilWrap ? _tailIdx + idx : idx - untilWrap];
         }
     }
 

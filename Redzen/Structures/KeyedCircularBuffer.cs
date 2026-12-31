@@ -21,7 +21,7 @@ public sealed class KeyedCircularBuffer<K,V> : CircularBuffer<ValueTuple<K,V>>
     /// <summary>
     /// Constructs a circular buffer with the specified capacity.
     /// </summary>
-    /// <param name="capacity">Circular buffer capacity.</param>
+    /// <param name="capacity">The positive capacity of the circular buffer.</param>
     public KeyedCircularBuffer(int capacity)
         : base(capacity)
     {

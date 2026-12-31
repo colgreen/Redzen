@@ -5,6 +5,48 @@ namespace Redzen.Structures;
 
 public class CircularBufferTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void CapacityMustBePositive(int capacity)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(capacity), () => new CircularBuffer<int>(capacity));
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(capacity), () => new KeyedCircularBuffer<int, string>(capacity));
+    }
+
+    [Fact]
+    public void CapacityOneHasOnlyOneLiveIndex()
+    {
+        var buffer = new CircularBuffer<int>(1);
+        Assert.Throws<InvalidOperationException>(() => buffer[0]);
+        buffer.Enqueue(42);
+        buffer.Enqueue(43);
+        Assert.Equal(43, buffer[0]);
+        Assert.Throws<IndexOutOfRangeException>(() => buffer[1]);
+        Assert.Throws<IndexOutOfRangeException>(() => buffer[-1]);
+        Assert.Throws<IndexOutOfRangeException>(() => buffer[int.MaxValue]);
+    }
+
+    [Fact]
+    public void IndexerChecksLogicalLengthBeforeWrapping()
+    {
+        var buffer = new CircularBuffer<int>(3);
+        buffer.Enqueue(42);
+        buffer.Enqueue(47);
+        Assert.Equal(47, buffer.Pop());
+        Assert.Throws<IndexOutOfRangeException>(() => buffer[1]);
+
+        buffer.Enqueue(48);
+        buffer.Enqueue(49);
+        buffer.Enqueue(50);
+        Assert.Equal(48, buffer.Dequeue());
+        Assert.Equal(49, buffer[0]);
+        Assert.Equal(50, buffer[1]);
+        Assert.Throws<IndexOutOfRangeException>(() => buffer[2]);
+        buffer.Clear();
+        Assert.Throws<InvalidOperationException>(() => buffer[0]);
+    }
+
     [Fact]
     public void LengthTests()
     {
