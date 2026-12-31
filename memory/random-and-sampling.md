@@ -55,17 +55,15 @@ Scalar and `out` calls now take the first member of a fresh pair. Repeated scala
 
 ## Discrete outcomes
 
-[DiscreteDistribution<T>](../Redzen/Numerics/Distributions/DiscreteDistribution.cs) normalises weights in the caller's array and retains it along with the integer labels (defaulting to indices). [MathSpan](../Redzen/MathSpan.cs) sums weights and scales them. Totals at or below the threshold of approximately `1e-6` give equal probabilities. Sampling returns the first label whose cumulative probability exceeds the draw. Rounding fall-through selects the first non-zero weight. `RemoveOutcome` constructs a fresh distribution and so normalises again.
+[DiscreteDistribution<T>](../Redzen/Numerics/Distributions/DiscreteDistribution.cs) normalises the caller's weights in place and retains the array and integer labels (defaulting to indices). Both constructors reject empty weights, non-finite values and set sign bits, including negative zero, as in [FloatUtils](../Redzen/FloatUtils.cs). A total at or below approximately `1e-6` gives equal probabilities. Keep this behaviour on re-normalisation too. For double weights [1,0,1e−7], removing label 0 gives [0.5,0.5] and both remaining labels can win.
 
-**Open validation discrepancy.** Both constructors say negative weights go unchecked. `NormaliseProbabilities` calls [FloatUtils.AllNonNegativeReal](../Redzen/FloatUtils.cs) and throws for invalid weights. Tests for [double](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsDouble.cs), [float](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsSingle.cs) and [Half](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsHalf.cs) exercise sampling frequencies. They leave the intended rejection contract open.
-
-Two edge policies affect callers. The sign-bit check rejects `[-0.0,1.0]` with `ArgumentException`. For double weights `[1,0,1e-7]`, `RemoveOutcome(0)` produced `[0.5,0.5]`, making a zero-weight label selectable. This follows the near-zero rule after re-normalisation. Decide how to treat signed zero and whether the rule should also apply after removal.
+**Batch 4.** Accumulate and divide in double precision. If even this sum overflows, scale by the largest weight first. This can change seeded choices near a cumulative boundary. Reject sets whose normalised probabilities all round to zero. A .NET 8 check with 2²⁵ Half zeroes, then ones, confirmed rejection before modifying either input. [Boundary tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionBoundaryTests.cs) cover the cases below alongside [double](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsDouble.cs), [float](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsSingle.cs) and [Half](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsHalf.cs) frequency tests.
 
 [DiscreteDistributionSampler](../Redzen/Numerics/Distributions/DiscreteDistributionSampler.cs) binds a distribution to a source. [DiscreteDistributionUtils](../Redzen/Numerics/Distributions/DiscreteDistributionUtils.cs) also offers Bernoulli trials and a partial Fisher–Yates shuffle without replacement. See [stack usage](#stack-usage-tied-to-caller-input) and [tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionUtilsTests.cs) for both sampling overloads.
 
 ### Finite weights can produce invalid distributions
 
-The 2026-12-31 review tested the constructor and sampling separately. These .NET 8 examples use the default index labels.
+The 2026-12-31 review tested the constructor and sampling separately before batch 4. These .NET 8 examples use the default index labels.
 
 | Weights | Result |
 | --- | --- |

@@ -25,8 +25,9 @@ public sealed class DiscreteDistribution<T>
     /// </summary>
     /// <param name="probArr">An array of discrete distribution probabilities.</param>
     /// <remarks>
-    /// The provided probabilities do not have to sum 1.0, as they will be normalised during construction.
-    /// There is no check for negative values, therefore behaviour is undefined if one or more negative probabilities are supplied.
+    /// The array must be non-empty and contain finite weights with a clear sign bit.
+    /// Negative zero is rejected. Weights are normalised in place. A total at or below
+    /// approximately 1e-6 gives equal probabilities, including after removing an outcome.
     /// </remarks>
     public DiscreteDistribution(T[] probArr)
     {
@@ -45,8 +46,9 @@ public sealed class DiscreteDistribution<T>
     /// <param name="probArr">An array of discrete distribution probabilities.</param>
     /// <param name="labelArr">An array of integer labels to assign to each discrete item.</param>
     /// <remarks>
-    /// The provided probabilities do not have to sum 1.0, as they will be normalised during construction.
-    /// There is no check for negative values, therefore behaviour is undefined if one or more negative probabilities are supplied.
+    /// The array must be non-empty and contain finite weights with a clear sign bit.
+    /// Negative zero is rejected. Weights are normalised in place. A total at or below
+    /// approximately 1e-6 gives equal probabilities, including after removing an outcome.
     /// </remarks>
     public DiscreteDistribution(T[] probArr, int[] labelArr)
     {
@@ -158,25 +160,48 @@ public sealed class DiscreteDistribution<T>
             throw new ArgumentException("Invalid probabilities span. Zero length span.", nameof(pSpan));
 
         if(!FloatUtils.AllNonNegativeReal<T>(pSpan))
-            throw new ArgumentException("Invalid probabilities span. One or more elements are either negative, NaN, or Infinity..", nameof(pSpan));
+            throw new ArgumentException("Invalid probabilities span. One or more elements are negative (including negative zero), NaN or infinite.", nameof(pSpan));
 
-        // Sum the elements of pSpan.
-        T sum = MathSpan.Sum<T>(pSpan);
+        // Half and float can lose small terms or overflow even for modest populations.
+        double sum = 0;
+        foreach(T p in pSpan)
+            sum += double.CreateChecked(p);
 
-        // Handle special case where all provided probabilities are at or near zero;
-        // in this case we evenly assign probabilities across all choices.
-        if(sum <= __nearZeroThreshold)
+        double threshold = double.CreateChecked(__nearZeroThreshold);
+        if(sum <= threshold)
         {
-            pSpan.Fill(T.One / T.CreateChecked(pSpan.Length));
+            T equalWeight = T.CreateChecked(1.0 / pSpan.Length);
+            if(equalWeight == T.Zero)
+                throw new ArgumentException("Equal probabilities are too small to represent.", nameof(pSpan));
+
+            pSpan.Fill(equalWeight);
             return;
         }
 
-        // Test if probabilities are already normalised (within reasonable limits of precision for floating
-        // point variables).
-        if(T.Abs(T.One - sum) < __nearZeroThreshold)
+        if(Math.Abs(1.0 - sum) < threshold)
             return;
 
-        // Normalise the probabilities.
-        MathSpan.Multiply(pSpan, T.One / sum);
+        // Only a double sum can still overflow. Scale by the largest weight first.
+        if(double.IsPositiveInfinity(sum))
+        {
+            T max = MathSpan.Max<T>(pSpan);
+            sum = 0;
+            for(int i=0; i < pSpan.Length; i++)
+            {
+                pSpan[i] /= max;
+                sum += double.CreateChecked(pSpan[i]);
+            }
+        }
+
+        // Check the largest normalised probability before a very large Half array
+        // could round entirely to zero.
+        if(typeof(T) == typeof(Half) && pSpan.Length >= (1 << 25)
+            && (Half)(double.CreateChecked(MathSpan.Max<T>(pSpan)) / sum) == Half.Zero)
+        {
+            throw new ArgumentException("Probabilities are too small to represent.", nameof(pSpan));
+        }
+
+        for(int i=0; i < pSpan.Length; i++)
+            pSpan[i] = T.CreateChecked(double.CreateChecked(pSpan[i]) / sum);
     }
 }
