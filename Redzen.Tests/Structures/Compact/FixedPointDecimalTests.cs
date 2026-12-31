@@ -4,6 +4,64 @@ namespace Redzen.Structures.Compact;
 
 public class FixedPointDecimalTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(".")]
+    [InlineData("-.")]
+    [InlineData("+")]
+    [InlineData("-")]
+    [InlineData("-+1")]
+    [InlineData("1.2.3")]
+    [InlineData("1.123456junk")]
+    [InlineData("5000.1234567x")]
+    [InlineData("1 2")]
+    [InlineData("1e3")]
+    [InlineData("1,000")]
+    public void InvalidInputReturnsFalseAndNull(string text)
+    {
+        Assert.False(FixedPointDecimal.TryParse(text, out var exact));
+        Assert.False(exact.HasValue);
+        Assert.False(FixedPointDecimal.TryParseTruncate(text, out var truncated));
+        Assert.False(truncated.HasValue);
+    }
+
+    [Theory]
+    [InlineData(".5", 500000)]
+    [InlineData("-.5", -500000)]
+    [InlineData("  +1.  ", 1000000)]
+    [InlineData("-0.000000", 0)]
+    [InlineData("000000000000000000000000000000000000000000001.2", 1200000)]
+    [InlineData("0.000001", 1)]
+    [InlineData("1073.741823", 1073741823)]
+    [InlineData("-1073.741823", -1073741823)]
+    public void AcceptSignedValuesWithSixPlaces(string text, int millionths)
+    {
+        var expected = new FixedPointDecimal(millionths / 1_000_000m);
+        Assert.True(FixedPointDecimal.TryParse(text, out var exact));
+        Assert.Equal(expected, exact);
+        Assert.True(FixedPointDecimal.TryParseTruncate(text, out var truncated));
+        Assert.Equal(expected, truncated);
+    }
+
+    [Theory]
+    [InlineData("1.1234567", 1123456)]
+    [InlineData("-1.1234569", -1123456)]
+    [InlineData("1073.741824", 1073741823)]
+    [InlineData("-1073.741824", -1073741823)]
+    [InlineData("4294", 1073741823)]
+    [InlineData("4295", 1073741823)]
+    [InlineData("-5000", -1073741823)]
+    [InlineData("999999999999999999999999999999999999999999", 1073741823)]
+    public void TruncateExcessDigitsAndClampMagnitude(string text, int millionths)
+    {
+        Assert.False(FixedPointDecimal.TryParse(text, out var exact));
+        Assert.False(exact.HasValue);
+        Assert.True(FixedPointDecimal.TryParseTruncate(text, out var truncated));
+        Assert.Equal(millionths / 1_000_000m, truncated.Value);
+    }
+
     [Fact]
     public void ComparisonsFollowNullableDecimalOrder()
     {

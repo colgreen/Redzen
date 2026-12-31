@@ -2,7 +2,7 @@
 
 Redzen is a general-purpose C# library extracted in part from SharpNEAT for reuse. The [README](../README.md) describes its goals of clean, well-tested, fast and memory-efficient code. The [solution](../Redzen.sln) contains the .NET 8 library, xUnit tests and a BenchmarkDotNet executable. The library project builds NuGet package version 16.0.0.
 
-**Current focus** — [Bug fixes for the next Redzen release](plans/release-bugfixes.md#batches). The owner asked to start the eight batches, keeping Redzen as one package before considering a split. Batches 1–4 passed, most recently with 682 tests and one skip. Next are collections and structures. Publication remains a separate decision.
+**Current focus** — [Bug fixes for the next Redzen release](plans/release-bugfixes.md#batches). The owner asked to start the eight batches, keeping Redzen as one package before considering a split. Batches 1–5 passed, most recently with 761 tests and one skip. Next are the numerical helpers. Publication remains a separate decision.
 
 The [release baseline](build-and-package.md#single-package-release-baseline) at `e46e3d1` records 579 passing tests, one deliberate skip and three working README examples against the local package. The review used separate .NET 8 checks to examine cases outside the suite.
 

@@ -12,13 +12,11 @@ namespace Redzen.Structures.Compact;
 /// The range of FixedPointDecimal is -1,073.741823 to 1,073.741823. This can therefore
 /// represent all possible values in the SQL data type decimal(9,6).
 ///
-/// The range takes into account the null bit and the fixed four digits after the decimal
-/// place.
-///
 /// Fixed point maths also has the benefit of allowing for far simpler/faster comparison.
 /// </summary>
 public readonly struct FixedPointDecimal
 {
+    const uint MaxSignificand = 1_073_741_823u;
     const string __RangeScaleExceptionMsg = "decimal is outside the range and/or scale of a FixedPointDecimal.";
 
     /// <summary>
@@ -64,7 +62,7 @@ public readonly struct FixedPointDecimal
         uint exponent = (tmp & 0x00FF0000u) >> 16;
 
         // Check the value is within range and precision of a FixedDecimal;
-        // Rescale the significand based on the value having 4 decimal places.
+        // Rescale the significand based on the value having six decimal places.
         switch(exponent)
         {
             case 0:
@@ -104,7 +102,7 @@ public readonly struct FixedPointDecimal
                 significand *= 10u;
                 break;
             case 6:
-                if(significand > 1073741823u)
+                if(significand > MaxSignificand)
                     throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
 
                 break;
@@ -122,7 +120,7 @@ public readonly struct FixedPointDecimal
 
     private FixedPointDecimal(uint significand, bool isNegative)
     {
-        if(significand > 10_7374_1823u)
+        if(significand > MaxSignificand)
             throw new ArgumentOutOfRangeException(nameof(significand), __RangeScaleExceptionMsg);
 
         // Store significand and HasValue bit.
@@ -277,7 +275,8 @@ public readonly struct FixedPointDecimal
     /// Converts the string representation of a number to its FixedPointDecimal equivalent.
     /// A return value indicates whether the conversion succeeded or failed.
     /// </summary>
-    /// <param name="s">The value to parse.</param>
+    /// <param name="s">A number with at most six fractional digits. An optional sign, a decimal point
+    /// and surrounding whitespace are allowed. At least one ASCII digit is required.</param>
     /// <param name="result">Upon success contains the <see cref="FixedPointDecimal"/> equivalent of the value of <paramref name="s"/>.</param>
     /// <returns><c>true</c> if <paramref name="s"/> could be parsed into a <see cref="FixedPointDecimal"/> instance.</returns>
     public static bool TryParse(string s, out FixedPointDecimal result)
@@ -289,10 +288,11 @@ public readonly struct FixedPointDecimal
     /// Converts the string representation of a number to its FixedPointDecimal equivalent.
     /// A return value indicates whether the conversion succeeded or failed.
     /// Values outside the range of a FixedPointDecimal are truncated to the min or max values
-    /// for FixedPointDecimal as appropriate. Input values with more than four decimal places
-    /// have their precision truncated to four decimal places.
+    /// for FixedPointDecimal as appropriate. Extra digits after the sixth fractional digit are
+    /// discarded towards zero. The entire string must still be a valid number.
     /// </summary>
-    /// <param name="s">The value to parse.</param>
+    /// <param name="s">A number with an optional sign, a decimal point and surrounding whitespace.
+    /// At least one ASCII digit is required.</param>
     /// <param name="result">Upon success contains the <see cref="FixedPointDecimal"/> equivalent of the value of <paramref name="s"/>.</param>
     /// <returns><c>true</c> if <paramref name="s"/> could be parsed into a <see cref="FixedPointDecimal"/> instance.</returns>
     public static bool TryParseTruncate(string s, out FixedPointDecimal result)
@@ -302,80 +302,65 @@ public readonly struct FixedPointDecimal
 
     private static bool InternalTryParse(string s, out FixedPointDecimal result, bool truncateRange)
     {
-        // Clean up string. Do quick null/empty test.
-        if(s is not null)
-            s = s.Trim();
-
-        if(string.IsNullOrEmpty(s))
-        {
-            result = FixedPointDecimal.Null;
+        result = Null;
+        ReadOnlySpan<char> text = s.AsSpan().Trim();
+        if(text.IsEmpty)
             return false;
+
+        bool isNegative = text[0] == '-';
+        if(isNegative || text[0] == '+')
+            text = text.Slice(1);
+
+        bool hasDigit = false;
+        bool hasPoint = false;
+        int fractionalDigits = 0;
+        ulong significand = 0;
+        foreach(char c in text)
+        {
+            if(c == '.' && !hasPoint)
+            {
+                hasPoint = true;
+                continue;
+            }
+
+            if(!char.IsAsciiDigit(c))
+                return false;
+
+            hasDigit = true;
+            if(hasPoint)
+            {
+                if(fractionalDigits == 6)
+                {
+                    if(!truncateRange)
+                        return false;
+
+                    continue;
+                }
+
+                fractionalDigits++;
+            }
+
+            // Once outside the range, keep validating digits without growing the value.
+            if(significand <= MaxSignificand)
+                significand = (significand * 10) + (uint)(c - '0');
         }
 
-        // Split string on optional decimal point.
-        string[] parts = s.Split('.');
-        if(parts.Length > 2)
-        {
-            result = FixedPointDecimal.Null;
+        if(!hasDigit)
             return false;
-        }
 
-        // Test for negative sign.
-        bool isNegative;
-        if(parts[0][0] == '-')
+        // At most one extra digit beyond the 30-bit magnitude was accumulated above.
+        for(int i=fractionalDigits; i < 6; i++)
+            significand *= 10;
+
+        if(significand > MaxSignificand)
         {
-            isNegative = true;
-            parts[0] = parts[0][1..];
-            if(string.IsNullOrEmpty(parts[0]))
-            {
-                result = FixedPointDecimal.Null;
+            if(!truncateRange)
                 return false;
-            }
-        }
-        else
-        {
-            isNegative = false;
+
+            significand = MaxSignificand;
         }
 
-        // Check fractional part is no longer than 6 digits.
-        if(parts.Length == 2 && parts[1].Length > 6)
-        {
-            if(truncateRange)
-            {
-                parts[1] = parts[1][..6];
-            }
-            else
-            {
-                result = FixedPointDecimal.Null;
-                return false;
-            }
-        }
-
-        // Join integer and fractional parts; padding fractional part to 6 digits if necessary.
-        // Parse resulting significand string as integer.
-        string significandStr = parts[0] + (parts.Length == 2 ? parts[1].PadRight(6, '0') : "000000");
-
-        if(!uint.TryParse(significandStr, out uint significand))
-        {
-            result = FixedPointDecimal.Null;
-            return false;
-        }
-
-        // Test significand is within range of FixedPointDecimal.
-        if(significand > 1073741823u)
-        {
-            if(truncateRange)
-            {
-                significand = 1073741823u;
-            }
-            else
-            {
-                result = FixedPointDecimal.Null;
-                return false;
-            }
-        }
-
-        result = new FixedPointDecimal(significand, isNegative);
+        result = new FixedPointDecimal((uint)significand, isNegative);
         return true;
     }
 

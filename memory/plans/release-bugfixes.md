@@ -4,7 +4,7 @@
 
 ## Batches
 
-**In progress — batch 5.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
+**In progress — batch 6.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
@@ -12,8 +12,8 @@
 | 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Done · 622 passed, 1 skipped |
 | 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Done · 636 passed, 1 skipped |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Done · 682 passed, 1 skipped |
-| 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | In progress |
-| 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | Planned |
+| 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Done · 761 passed, 1 skipped |
+| 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | In progress |
 | 7. Sorting and benchmarks | Span overlap, workspace, ordering and stability tests, single-precision workloads | Planned |
 | 8. Release verification | Full suite, compatibility review, package contents and consumer examples | Planned |
 
@@ -59,7 +59,7 @@ The findings below describe the reviewed baseline and are grouped by priority ac
 - **Random compatibility.** Batch 4 repaired [legacy XorShift](../random-and-sampling.md#half-precision-on-the-legacy-generator), aligned [HighRes and factory documentation](../random-and-sampling.md#from-a-seed-to-a-gaussian-sample), verified [variant references](../random-and-sampling.md#seeds-and-integer-ranges) and retained [weight validation and near-zero fallback](../random-and-sampling.md#discrete-outcomes). Flag seeded changes in XorShift, stateless Box-Muller, scaled uniforms and discrete draws. HighRes low-end changes were observed only on scripted inputs.
 - **Numerical policies.** [New scalar and SIMD differences](../numerics.md#overflow-and-scalar-agreement) affect extrema with NaN and clipping with inverted bounds. Define `MeanSquaredDelta` on empty spans and [rolling sum accuracy](../collections-and-structures.md#ring-state-after-removal-or-rejection) after removing a large or non-finite value. Align XML return descriptions with the chosen rules.
 - **Stream limits.** [Fixed in batch 2](../io.md#truncated-bytes-can-reappear). Validate positive block sizes, check seeks before narrowing and reject resizing after disposal.
-- **Other collection contracts.** Resolve the [known ID exhaustion conflict](../collections-and-structures.md#fixed-capacity-and-ids) before allowing any ID reuse. Correct the setter and statistics XML. Decide [ordering and duplicate handling](../collections-and-structures.md#compact-representations) so compact counts match enumeration in both directions. Guard `BoolArray` length overflow identified by inspection. Check new [subrange search and exception discrepancies](../collections-and-structures.md#views-of-existing-storage) at both ends of a list.
+- **Collection contracts.** Batch 5 kept [ID exhaustion](../collections-and-structures.md#fixed-capacity-and-ids), corrected rolling statistics and made [compact counts and bit lengths](../collections-and-structures.md#compact-representations) consistent. The owner agreed to reject covariant reference storage and change combined list range failures to `ArgumentException`. See [list and search boundaries](../collections-and-structures.md#views-of-existing-storage).
 
 ## Verify the single package
 
