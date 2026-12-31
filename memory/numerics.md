@@ -37,7 +37,7 @@ The 2026-12-31 review reproduced all three cases above. Further .NET 8 checks fo
 
 ### Overflow and scalar agreement
 
-The [MathSpan](../Redzen/MathSpan.cs) median tests use small central values. For an even count, addition happens in the element type before averaging. The exact middle value can be representable even if the sum is not.
+The original [MathSpan](../Redzen/MathSpan.cs) median tests used small central values. Before batch 6 the middle pair was added in the element type before averaging. The exact middle value can be representable even if the sum is not.
 
 | .NET 8 Release input | Observed | Mathematical result |
 | --- | --- | --- |
@@ -47,7 +47,9 @@ The [MathSpan](../Redzen/MathSpan.cs) median tests use small central values. For
 | `MeanSquaredDelta<int>([40000,40000], [0,0])` | −547,483,648 | 1,600,000,000 |
 | `Mean<Half>` of 4,096 ones | 0.5 | 1 |
 
-Preserve the existing −0.5 for the median of `[long.MinValue,long.MaxValue]` when addressing overflow. Converting each to double before adding would lose that half. For reductions, decide which intermediate overflow and rounding guarantees to make. `Mean` and `MeanSquaredDelta` accumulate and convert the length in `T`. Even two zero-filled byte spans of length 256 throw during length conversion in the latter.
+**Integer medians.** Batch 6 adds the two middle values in Int128 for inputs up to 64 bits. For wider inputs it uses BigInteger and retains a rounding bit. Converting the integral part before adding a half lost an extra unit of precision for [2⁵³,2⁵³+3]. Cancellation occurs before conversion to double. [Tests](../Redzen.Tests/MathSpanMedianTests.cs) include the signed long extremes (−0.5), narrow integers, signed and unsigned 128-bit values and cancelling BigInteger values. A .NET 8 check compared 60,000 long pairs around 2⁵¹ through 2⁶² against the widened sum divided by two. Midpoints now agree throughout.
+
+For reductions, decide which intermediate overflow and rounding guarantees to make. `Mean` and `MeanSquaredDelta` accumulate and convert the length in `T`. Even two zero-filled byte spans of length 256 throw during length conversion in the latter.
 
 **Open NaN rule.** With doubles `[0,-42,2,3,4,NaN,6,7]`, `Min` and the minimum from `MinMax` were 0 with 128- or 256-bit vectors and −42 with `DOTNET_EnableHWIntrinsic=0`. A NaN in a later vector can discard a finite extreme in the same lane. Decide whether to ignore or propagate NaNs consistently, including `Max`. For comparison, finite integer-valued doubles at lengths 1–129 matched scalar calculations for extrema, sums, squares, squared deltas, clipping and multiplication in all three runs.
 

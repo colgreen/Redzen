@@ -265,12 +265,38 @@ public static class MathSpan
             // There are an even number of values. The values are already sorted so we
             // simply take the mean of the two central values.
             int idx = s.Length >> 1;
-            return double.CreateChecked(s[idx - 1] + s[idx]) *  0.5;
+            T left = s[idx - 1];
+            T right = s[idx];
+
+            // Any pair of 64-bit integers fits in Int128. Add before converting
+            // so cancellation is exact and an odd sum rounds only once.
+            if(left.GetByteCount() <= sizeof(ulong) && right.GetByteCount() <= sizeof(ulong))
+                return (double)(Int128.CreateChecked(left) + Int128.CreateChecked(right)) * 0.5;
+
+            return HalfIntegerSum(BigInteger.CreateChecked(left) + BigInteger.CreateChecked(right));
         }
 
         // Odd number of values. Return the middle value.
         // Note. bit shift right by one bit results in integer division by two with the fraction part truncated, e.g. 3/2 = 1.
         return double.CreateChecked(s[s.Length >> 1]);
+    }
+
+    private static double HalfIntegerSum(BigInteger sum)
+    {
+        // For larger integers convert the leading word and scale it, retaining a
+        // sticky bit so the conversion to double rounds correctly at a halfway point.
+        BigInteger magnitude = BigInteger.Abs(sum);
+        long bits = magnitude.GetBitLength();
+        if(bits > 1025)
+            return sum.Sign < 0 ? double.NegativeInfinity : double.PositiveInfinity;
+
+        int shift = Math.Max(0, (int)bits - 64);
+        ulong word = (ulong)(magnitude >> shift);
+        if(shift > 0 && (magnitude & ((BigInteger.One << shift) - 1)) != 0)
+            word |= 1;
+
+        double result = Math.ScaleB(word, shift - 1);
+        return sum.Sign < 0 ? -result : result;
     }
 
     /// <summary>
