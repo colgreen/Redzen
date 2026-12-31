@@ -5,16 +5,18 @@ namespace Redzen;
 
 public class MathSpanBenchmarks_Single
 {
+    const int Length = 1_000_003;
+
     readonly UniformDistributionSampler _sampler = new(100f, true, 0);
 
-    readonly Memory<float> _memory = new(new float[2_000_007]);
+    readonly Memory<float> _memory = new(new float[Length * 2]);
     readonly Memory<float> _data;
     readonly Memory<float> _data2;
 
     public MathSpanBenchmarks_Single()
     {
-        _data = _memory.Slice(0, 1_000_003);
-        _data2 = _memory.Slice(1_000_0003, 1_000_003);
+        _data = _memory.Slice(0, Length);
+        _data2 = _memory.Slice(Length, Length);
     }
 
     [GlobalSetup]

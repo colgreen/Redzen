@@ -16,9 +16,9 @@ The [commands in AGENTS.md](../AGENTS.md#checks-from-the-solution-root) build al
 
 ### Benchmark setup findings
 
-The release review constructed the 24 listed classes and called their setup methods where present, using smaller sorting parameters. No workloads were timed. Two issues affect the single-precision measurements.
+The release review constructed the 24 listed classes and called their setup methods where present, using smaller sorting parameters. No workloads were timed. Two issues affected the single-precision measurements. After both fixes all 24 classes initialised successfully.
 
-- [MathSpanBenchmarks_Single](../Redzen.Benchmarks/MathSpanBenchmarks_Single.cs) was the only class that failed to initialise. Its second slice starts at `1_000_0003` (10,000,003) in a buffer of 2,000,007 floats. Its constructor threw `ArgumentOutOfRangeException`. Compare with [the double setup](../Redzen.Benchmarks/MathSpanBenchmarks_Double.cs), which starts the second slice at 1,000,003.
+- [MathSpanBenchmarks_Single](../Redzen.Benchmarks/MathSpanBenchmarks_Single.cs) was the only class that failed to initialise. Its second slice started at `1_000_0003` (10,000,003) in a buffer of 2,000,007 floats. Its constructor threw `ArgumentOutOfRangeException`. Batch 7 derives both slices and the allocation from one length. The slices match [the double setup](../Redzen.Benchmarks/MathSpanBenchmarks_Double.cs). A Release check confirmed two disjoint ranges of 1,000,003 elements and invoked all eight workloads after setup.
 - [NumericsUtilsBenchmarks_Single](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Single.cs) passed its float input to `StochasticRound<double>`. Batch 7 changed the type argument to float. To verify, invoke `StochasticRoundGeneric()` after setup and resolve its generic call in the compiled IL with `Module.ResolveMethod`. Before the fix both workloads called the double method. The single workload now calls `StochasticRound<float>` and the [double workload](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Double.cs) still uses double.
 
 ## TimSort notices
