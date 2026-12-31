@@ -118,15 +118,19 @@ public sealed class HistogramData : IDisposable
 
     /// <summary>
     /// Calculate histogram data for the provided span of values, and a histogram bin count calculated using the Rice
-    /// rule (see http://en.wikipedia.org/wiki/Histogram).
+    /// rule, rounding twice the cube root of the sample count down to an integer.
     /// </summary>
     /// <param name="vals">A non-empty span of finite values.</param>
     /// <returns>A new instance of <see cref="HistogramData"/>.</returns>
     public static HistogramData BuildHistogramData(
         Span<double> vals)
     {
-        // Calc histogram bin count using the Rice rule; see http://en.wikipedia.org/wiki/Histogram
-        int binCount = (int)(2.0 * Math.Pow(vals.Length, 1.0/3.0));
+        // A cube root rounded just below an integer would lose a whole bin on truncation.
+        long target = 8L * vals.Length;
+        int binCount = (int)Math.Cbrt(target);
+        long next = binCount + 1;
+        if(next * next * next <= target)
+            binCount++;
 
         return HistogramData.BuildHistogramData(vals, binCount);
     }

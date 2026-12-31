@@ -20,6 +20,22 @@ public class HistogramDataTests
         Assert.Equal(2d, first.GetBinSpan()[0].LowerBound);
     }
 
+    [Theory]
+    [InlineData(63, 7)]
+    [InlineData(64, 8)]
+    [InlineData(65, 8)]
+    [InlineData(91, 8)]
+    [InlineData(92, 9)]
+    [InlineData(125, 10)]
+    [InlineData(1000, 20)]
+    public void AutomaticBinCountRoundsDown(int length, int expected)
+    {
+        var values = new double[length];
+        values[^1] = 1;
+        using var data = HistogramData.BuildHistogramData(values);
+        Assert.Equal(expected, data.BinCount);
+    }
+
     [Fact]
     public void BinEdgesAgreeWithCountsAndLookup()
     {

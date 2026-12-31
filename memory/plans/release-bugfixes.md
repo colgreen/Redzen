@@ -4,14 +4,14 @@
 
 ## Batches
 
-**In progress — batch 3.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
+**In progress — batch 4.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
 | 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Done · 592 passed, 1 skipped |
 | 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Done · 622 passed, 1 skipped |
-| 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Counts fixed |
-| 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Planned |
+| 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Done · 636 passed, 1 skipped |
+| 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | In progress |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Planned |
 | 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | Planned |
 | 7. Sorting and benchmarks | Span overlap, workspace, ordering and stability tests, single-precision workloads | Planned |
@@ -32,7 +32,7 @@ The findings below describe the reviewed baseline and are grouped by priority ac
 | [Base64 integer decoding](../io.md#two-base64-formats) | **Known** — Reads can exceed the decoded prefix. **New** — The same truncated `AQ==` returned 7 or 42 from a previous rental. The count drives allocation before validation. | Restrict reads to `bytesWritten`. Reject invalid counts before allocating and reject incomplete integers. Preserve valid round trips, including negative integers. |
 | [Base64 output](../io.md#two-base64-formats) | **Known** — Repeated disposal can emit padding twice. **New** — A failed final write leaves an owned destination open. | Finalise each partial group once. Check intermediate flush, both `leaveOpen` values, repeated disposal and a failed final write. |
 | [Histogram counts and lookup](../numerics.md#histograms-and-pooled-counts) | **Known** — Stale counters and invalid maximum and constant lookups. **New** — Three builds for `[0,1]` gave totals 2, 4 and 6. A preceding random range can even cause a negative frequency. | Start counters at zero. Assert each count and the total regardless of pool contents. Maximum belongs in the final bin, a constant in bin 0. Check [bounds and automatic bin counts](../numerics.md#bin-boundaries-and-lifetime) as well. |
-| [Pool ownership](../collections-and-structures.md#rented-arrays-and-random-enumeration) | **New** — Disposing a histogram twice or disposing two copies of `RentedArray<T>` can give independent live callers the same storage. | Test in an isolated process. Make histogram disposal idempotent and verify independent results. **Agreed and implemented for the struct.** Document single ownership and make default disposal safe. |
+| [Pool ownership](../collections-and-structures.md#rented-arrays-and-random-enumeration) | **New** — Disposing a histogram twice or disposing two copies of `RentedArray<T>` can give independent live callers the same storage. | Test in an isolated process. Histogram disposal is now idempotent. Live results have independent storage. **Agreed and implemented for the struct.** Document single ownership and make default disposal safe. |
 | [KeyedCircularBuffer](../collections-and-structures.md#ring-state-after-removal-or-rejection) | **Known** — Enqueue mutates the ring before detecting a duplicate. **New** — With A and B present, rejecting a second B evicted A and left two Bs. | Check both enqueue forms at partial and full capacity, including reuse of the key due for eviction. Rejection must leave contents, length and lookup intact. |
 | [LightweightList](../collections-and-structures.md#views-of-existing-storage) | **New** — With a `string[]` backing an object list, a failed insert replaced `[a,b]` with `[a,a]`. A failed add can increase the count. | Reject incompatible backing storage before mutation. Check both setters, add and insert. Verify count and contents after rejection. |
 | [Caller-sized stack allocations](../random-and-sampling.md#stack-usage-tied-to-caller-input) | **Known by inspection** — Sampling one of a million requests 4 MB on the stack. **New by inspection** — Seed-source allocation grows with rounded concurrency and its byte count can overflow. | Bound stack use and check sizes before allocation. Cover both sampling overloads, empty and large populations, uniqueness and concurrency limits. No stack overflow was induced. |
