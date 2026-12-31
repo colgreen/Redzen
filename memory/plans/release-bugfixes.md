@@ -4,12 +4,12 @@
 
 ## Batches
 
-**Start with batch 1.** A failed constructor can erase an existing file. Confirm the [replacement policy](data-integrity.md#first-decision). The recommendation is to preserve the original on failure and keep replacing it on success.
+**Next — batch 2.** The owner agreed to [replace files only after successful initialisation](../io.md#file-creation-and-replacement) and to commit each tested fix separately.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
-| 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Next |
-| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Planned |
+| 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Done · 592 passed, 1 skipped |
+| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Next |
 | 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Planned |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Planned |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Planned |
@@ -19,7 +19,7 @@
 
 Keep each fix independently reviewable with its own failing regression and targeted tests. At each batch boundary run the [Release build and full suite](../../AGENTS.md#checks-from-the-solution-root), review the changes and update this table and the subject notes. Record decisions and deferrals as they arise.
 
-The findings below are grouped by priority across batches. Resolve data loss, hangs and crashes first within each batch. Target incorrect results next. Agree disputed contracts before changing them.
+The findings below describe the reviewed baseline and are grouped by priority across batches. Resolve data loss, hangs and crashes first within each batch. Target incorrect results next. Agree disputed contracts before changing them.
 
 **Known** marks earlier project findings. **New** marks additional bugs or newly demonstrated consequences. The links give the reproductions, source and tests. Stack and very large allocation risks come from inspection.
 
@@ -27,7 +27,7 @@ The findings below are grouped by priority across batches. Resolve data loss, ha
 
 | Area | What goes wrong | Proposed acceptance check |
 | --- | --- | --- |
-| [FileByteArray](../io.md#file-creation-can-truncate-the-destination) | **Known** — Length 16,385 truncates the file then throws. **New** — So does −1. A failed constructor can hold the exclusive handle until collection. | Validate before opening. On disposable paths test 0, 16,384, 16,385 and 33,000 bytes for exact length and zero fill. Inject a failure during initialisation, check original contents and reopen immediately. Reject oversized existing files before narrowing the length, a risk found by inspection. |
+| [FileByteArray](../io.md#file-creation-and-replacement) | **Known** — Length 16,385 truncated the file then threw. **New** — So did −1. Failed constructors held exclusive handles. | **Fixed in batch 1.** Check exact length, zero fill, preservation after failure, immediate reopening and the 32-bit limit. |
 | [MemoryBlockStream](../io.md#truncated-bytes-can-reappear) | **Known** — An empty write after a seek can leave missing storage. **New** — Truncate `[1,2,3,4]` to one byte, seek to 3 and write 9. Old bytes 2 and 3 reappear. | Require `[1,0,0,9]`. Compare reads, copies, position and length with `MemoryStream` across blocks, with and without `Trim`, for byte, array, span and empty writes. |
 | [Base64 integer decoding](../io.md#two-base64-formats) | **Known** — Reads can exceed the decoded prefix. **New** — The same truncated `AQ==` returned 7 or 42 from a previous rental. The count drives allocation before validation. | Restrict reads to `bytesWritten`. Reject invalid counts before allocating and reject incomplete integers. Preserve valid round trips, including negative integers. |
 | [Base64 output](../io.md#two-base64-formats) | **Known** — Repeated disposal can emit padding twice. **New** — A failed final write leaves an owned destination open. | Finalise each partial group once. Check intermediate flush, both `leaveOpen` values, repeated disposal and a failed final write. |

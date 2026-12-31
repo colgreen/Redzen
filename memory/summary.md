@@ -2,7 +2,7 @@
 
 Redzen is a general-purpose C# library extracted in part from SharpNEAT for reuse. The [README](../README.md) describes its goals of clean, well-tested, fast and memory-efficient code. The [solution](../Redzen.sln) contains the .NET 8 library, xUnit tests and a BenchmarkDotNet executable. The library project builds NuGet package version 16.0.0.
 
-**Current focus** — [Bug fixes for the next Redzen release](plans/release-bugfixes.md#batches). The owner asked to start the eight batches, keeping Redzen as one package before considering a split. Begin with `FileByteArray` and [what happens to an existing file if creation fails](plans/data-integrity.md#first-decision). Publication remains a separate decision.
+**Current focus** — [Bug fixes for the next Redzen release](plans/release-bugfixes.md#batches). The owner asked to start the eight batches, keeping Redzen as one package before considering a split. Batch 1 passed with 592 tests and one skip. Next are streams and Base64. Publication remains a separate decision.
 
 The [release baseline](build-and-package.md#single-package-release-baseline) at `e46e3d1` records 579 passing tests, one deliberate skip and three working README examples against the local package. The review used separate .NET 8 checks to examine cases outside the suite.
 
@@ -15,7 +15,7 @@ Start with the [subject map](map.md) and [terminology](terminology.md). The [pro
 
 ## Findings to know before making changes
 
-- **Data loss and stale bytes.** [FileByteArray creation](io.md#file-creation-can-truncate-the-destination) truncated a disposable file before failing at 16,385 bytes. [MemoryBlockStream](io.md#truncated-bytes-can-reappear) can expose truncated bytes. [Incomplete Base64 integers](io.md#two-base64-formats) can come from a previous rental.
+- **File preservation and stale bytes.** [FileByteArray](io.md#file-creation-and-replacement) now replaces a destination only after initialisation. [MemoryBlockStream](io.md#truncated-bytes-can-reappear) can expose truncated bytes. [Incomplete Base64 integers](io.md#two-base64-formats) can come from a previous rental.
 - **Pool ownership.** [Histogram counts and lookup](numerics.md#histograms-and-pooled-counts) can depend on previous pool contents or return invalid indices. [Returning an array twice](collections-and-structures.md#rented-arrays-and-random-enumeration) can give two live callers the same storage.
 - **Possible hang.** Repeated short byte fills can leave the [obsolete XorShift generator](random-and-sampling.md#half-precision-on-the-legacy-generator) producing only zeroes. Box-Muller would keep retrying with that source.
 - **Incorrect results.** [Box-Muller](random-and-sampling.md#what-stateless-means-for-box-muller) can reuse a sample from a different source. [Finite weights](random-and-sampling.md#finite-weights-can-produce-invalid-distributions) can produce invalid probabilities. [Even medians](numerics.md#overflow-and-scalar-agreement) can overflow and [fixed-point comparisons](collections-and-structures.md#fixed-point-ordering-and-parsing) reverse negative pairs.

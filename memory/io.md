@@ -1,16 +1,14 @@
 # Files, streams and Base64
 
-## File creation can truncate the destination
+## File creation and replacement
 
-[FileByteArray](../Redzen/IO/FileByteArray.cs) exposes fixed-length, indexed byte access through an exclusive read/write file handle. The path-only constructor opens an existing file. The length overload opens with `FileMode.Create` before writing zeroes. An existing file at that path loses its previous contents even if initialisation subsequently fails.
+**Decision · 31 December 2026.** The owner chose replacement on success and preservation of the original if initialisation fails. [FileByteArray](../Redzen/IO/FileByteArray.cs) validates the length, writes zeroes in blocks of at most 16,384 bytes to a new sibling file, flushes it and moves it over the destination. Keeping the handle open across the rename avoids a second open that could fail after replacement. On Windows the handle permits renaming and deletion while denying other reads and writes. The path-only overload still opens an existing file exclusively.
 
-**Observed on .NET 8 during setup.** Starting with a disposable one-byte file for each case, `new FileByteArray(path, 16384)` succeeded and the file was 16,384 bytes long. With 16,385 the constructor threw `ArgumentOutOfRangeException` for `count` and the file was empty. Only use newly created, disposable paths when checking this behaviour.
+Replacement needs space for both files and permission to create and rename in the directory. It replaces the directory entry, so callers should not rely on retaining the original file identity or metadata. This protects against initialisation errors. It gives no power-loss guarantee.
 
-The large-file branch allocates 16,384 bytes but passes the full requested length to the first `Write`. The comment mentions 80 KiB blocks. The public description promises a new array of the requested length and states no such limit. There is no corresponding fixture in [the IO tests](../Redzen.Tests/IO/). The intended overwrite policy and what should remain on a failed creation both need a decision. Changing the block size alone would move the failure boundary.
+**Regression at `e46e3d1`.** `FileMode.Create` truncated a disposable file before a 16,385-byte write from a 16,384-byte buffer failed. A negative length also truncated before throwing. On Windows failed constructors kept the handle until finalisation. [FileByteArrayTests](../Redzen.Tests/IO/FileByteArrayTests.cs) covers new and existing files at block boundaries, invalid lengths, indexed access after replacement, failed moves and cleanup. On a locked Windows destination, replacement failed, the original three bytes survived and no staging file remained.
 
-**Release review, 2026-12-31.** With a fresh one-byte file per case, lengths 0 and 16,384 succeeded. Both 16,385 and 33,000 failed as above. Length −1 also truncated the file before throwing `OverflowException`. On Windows an immediate read after each failed constructor threw `IOException`. After collection and finalisation the files were readable and empty. The exception path never disposes the exclusive handle. Check immediate reopening without forcing collection when testing a fix.
-
-The path-only overload casts the file's `long` length to `int` unchecked. A file of 2³¹ bytes would report a negative length by inspection. Decide how to reject unsupported lengths while closing the handle. No large file was created for this check.
+The path-only constructor now rejects lengths above `int.MaxValue` with `IOException` and closes the handle. A separate Windows check used a fresh sparse file under `tmp/`. Set length to 2,147,483,647 and read the last byte, then extend by one, check rejection and immediately reopen exclusively. Both boundaries passed without writing gigabytes.
 
 ## Block storage and stream semantics
 
