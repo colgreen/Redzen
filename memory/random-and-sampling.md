@@ -73,7 +73,7 @@ The 2026-12-31 review tested the constructor and sampling separately before batc
 | 4,096 Half ones | Summation stalls at 2,048. The stored probabilities total 2 when summed as doubles. Only labels 0–2,047 were reachable with the base source. |
 | 1,000 Half ones | Label 0 received 47 of 2,048 thresholds. Rounding during cumulative addition sends the fall-through draws to the first nonzero item. |
 
-For the last two checks, supply `i << 53` as the next word for each `ulong i` from 0 through 2,047. A wider accumulator still leaves only 2,048 distinct Half draws. Decide which population sizes to support and how to draw for them.
+For the last two checks, supply `i << 53` as the next word for each `ulong i` from 0 through 2,047. **Seeded change.** Batch 4 uses a double draw for all Half distributions and for float populations above 2²⁴ entries. Others retain their original draw type. Compare the running sum in double with that draw scaled to the stored total. The first label now gets three of the 2,048 thresholds, and a grid of 4,096 draws reaches every one of 4,096 equal labels. The total is computed at construction. Build a new distribution when changing weights.
 
 ### Stack usage tied to caller input
 

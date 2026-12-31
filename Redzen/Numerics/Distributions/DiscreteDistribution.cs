@@ -18,6 +18,7 @@ public sealed class DiscreteDistribution<T>
     public static readonly DiscreteDistribution<T> SingleOutcome = new([T.One]);
 
     readonly T[] _probArr;
+    readonly double _probabilityTotal;
     readonly int[] _labelArr;
 
     /// <summary>
@@ -32,6 +33,7 @@ public sealed class DiscreteDistribution<T>
     public DiscreteDistribution(T[] probArr)
     {
         NormaliseProbabilities(probArr);
+        _probabilityTotal = SumProbabilities(probArr);
         _probArr = probArr;
 
         // Assign labels.
@@ -55,12 +57,14 @@ public sealed class DiscreteDistribution<T>
         if(probArr.Length != labelArr.Length) throw new ArgumentException("Array lengths are not equal.");
 
         NormaliseProbabilities(probArr);
+        _probabilityTotal = SumProbabilities(probArr);
         _probArr = probArr;
         _labelArr = labelArr;
     }
 
     /// <summary>
-    /// Gets the array of probabilities.
+    /// Gets the original array of normalised probabilities. The total is computed at construction.
+    /// Construct a new distribution when changing weights.
     /// </summary>
     public T[] Probabilities => _probArr;
 
@@ -76,35 +80,30 @@ public sealed class DiscreteDistribution<T>
     /// <returns>A sample from the discrete distribution.</returns>
     public int Sample(IRandomSource rng)
     {
-        T[] pArr =_probArr;
+        // A Half draw offers only 2,048 thresholds. Use the wider grid for Half and
+        // for populations larger than the 2^24 available float thresholds.
+        double unit = typeof(T) == typeof(Half) || (typeof(T) == typeof(float) && _probArr.Length > (1 << 24))
+            ? rng.NextDouble()
+            : double.CreateChecked(rng.NextUnitInterval<T>());
 
-        // Obtain a random threshold value by sampling uniformly from interval [0,1).
-        T thresh = rng.NextUnitInterval<T>();
-
-        // ENHANCEMENT: Precalc running sum over pArr, and use binary search over pArr if its length is > 10 (or thereabouts).
-        // Loop through the discrete probabilities, accumulating as we go and stopping once
-        // the accumulator is greater than the random sample.
-        T acc = T.Zero;
-        for(int i = 0; i < pArr.Length; i++)
+        // Use the total of the rounded probabilities, accumulated in the same order.
+        double threshold = unit * _probabilityTotal;
+        double acc = 0;
+        for(int i=0; i < _probArr.Length; i++)
         {
-            acc += pArr[i];
-            if(acc > thresh)
+            acc += double.CreateChecked(_probArr[i]);
+            if(acc > threshold)
                 return _labelArr[i];
         }
 
-        // We might get here through floating point arithmetic rounding issues.
-        // e.g. accumulator == throwValue.
-
-        // Find a nearby non-zero probability to select.
-        // Wrap around to start of array.
-        for(int i = 0; i < pArr.Length; i++)
+        // Rounding at the upper endpoint belongs to the last positive outcome.
+        for(int i=_probArr.Length - 1; i >= 0; i--)
         {
-            if(pArr[i] != T.Zero)
+            if(_probArr[i] > T.Zero)
                 return _labelArr[i];
         }
 
-        // If we get here then we have an array of zero probabilities.
-        throw new InvalidOperationException("Invalid operation. No non-zero probabilities to select.");
+        throw new InvalidOperationException("No positive probabilities to select.");
     }
 
     /// <summary>
@@ -154,6 +153,15 @@ public sealed class DiscreteDistribution<T>
 
     private static readonly T __nearZeroThreshold = T.CreateChecked(0.000_001);
 
+    private static double SumProbabilities(ReadOnlySpan<T> probabilities)
+    {
+        double sum = 0;
+        foreach(T p in probabilities)
+            sum += double.CreateChecked(p);
+
+        return sum;
+    }
+
     private static void NormaliseProbabilities(Span<T> pSpan)
     {
         if(pSpan.Length == 0)
@@ -163,9 +171,7 @@ public sealed class DiscreteDistribution<T>
             throw new ArgumentException("Invalid probabilities span. One or more elements are negative (including negative zero), NaN or infinite.", nameof(pSpan));
 
         // Half and float can lose small terms or overflow even for modest populations.
-        double sum = 0;
-        foreach(T p in pSpan)
-            sum += double.CreateChecked(p);
+        double sum = SumProbabilities(pSpan);
 
         double threshold = double.CreateChecked(__nearZeroThreshold);
         if(sum <= threshold)
