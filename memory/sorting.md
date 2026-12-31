@@ -28,8 +28,4 @@ The following .NET 8 examples involve absent or incomplete public preconditions.
 
 ## Reusing workspace
 
-**Open allocation discrepancy.** The [public remarks](../Redzen/Sorting/TimSort.cs) say that arrays supplied by reference grow to the required size for future calls. In the multi-span overloads they must be all null or all supplied at equal lengths. Each constructor can assign initial storage through the references. Later `EnsureCapacity` calls replace private arrays without copying the new references back to the caller.
-
-On .NET 8, sorting two ascending runs `512..1023` followed by `0..511` with `TimSort.Sort<int>(data, ref work)` and initially null work returned sorted data and a 256-element work array. Merging these runs needs temporary space for 512 elements. Repeating the operation can therefore allocate again. This affects the interpretation of [benchmarks that reuse work arrays](../Redzen.Benchmarks/Sorting/TimSortBenchmarks.cs). Whether returning the largest allocation is a required guarantee remains open.
-
-The release review reproduced the same 256-element result for **every** returned work array with zero, one and two accompanying value spans. Check both the lengths and reference reuse when repeating the same merge on fresh input.
+**Batch 7.** The [public API](../Redzen/Sorting/TimSort.cs) accepts optional workspace for reuse. Small inputs can finish without it. Previously the constructor returned its initial allocation but `EnsureCapacity` only updated private references. The [regression](../Redzen.Tests/Sorting/TimSortWorkspaceTests.cs) sorts two ascending runs 512–1023 then 0–511. All three forms initially returned 256-element arrays even though the merge used 512. Each now returns the grown arrays after the final merge. Repeating the same sort with fresh input retains the same array references. This matters for [benchmarks that reuse workspace](../Redzen.Benchmarks/Sorting/TimSortBenchmarks.cs).

@@ -5,6 +5,10 @@ namespace Redzen.Sorting;
 /// <summary>
 /// Timsort public API.
 /// </summary>
+/// <remarks>
+/// Small sorts can complete without workspace. When a sort uses workspace, the reference
+/// parameters return the arrays after any growth during merging, ready for reuse.
+/// </remarks>
 public static class TimSort
 {
     /// <summary>
@@ -26,11 +30,7 @@ public static class TimSort
     /// <param name="span">The span to be sorted.</param>
     /// <param name="work">An optional working array.</param>
     /// <remarks>
-    /// Timsort requires additional memory to work with, and this can optionally be supplied by the
-    /// <paramref name="work"/> array parameter. If the supplied array is null or too short, then a new array will
-    /// be allocated, and <paramref name="work"/> will reference the new array when the method returns. Further
-    /// calls to this method may then re-use the same array reference, and therefore the working array will
-    /// naturally grow to whatever size is required.
+    /// Pass null or a reusable array. If a larger array is needed, it is returned in <paramref name="work"/>.
     /// </remarks>
     public static void Sort<T>(Span<T> span, ref T[]? work)
         where T : IComparable<T>
@@ -71,13 +71,8 @@ public static class TimSort
     /// <param name="work">An optional working array.</param>
     /// <param name="workv">An optional working array, for the secondary values.</param>
     /// <remarks>
-    /// Timsort requires additional memory to work with, and this can optionally be supplied by the
-    /// <paramref name="work"/> and <paramref name="workv"/> array parameters. If the supplied work arrays are
-    /// null or too short, then new arrays will be allocated and returned via the reference parameters when the
-    /// method returns. Further calls to this method may then re-use the same array references, and therefore the
-    /// working arrays will naturally grow to whatever size is required.
-    /// The work array parameters must either both be supplied, or not supplied. If supplied they must have the
-    /// same length.
+    /// Pass two nulls or two reusable arrays of the same length.
+    /// When a merge needs more workspace, the reference parameters return the larger arrays for reuse.
     /// </remarks>
     public static void Sort<K,V>(
         Span<K> keys,
@@ -135,13 +130,8 @@ public static class TimSort
     /// <param name="workv">An optional working array, for the secondary values.</param>
     /// <param name="workw">An optional working array, for the tertiary values.</param>
     /// <remarks>
-    /// Timsort requires additional memory to work with, and this can optionally be supplied by the
-    /// <paramref name="work"/>, <paramref name="workv"/> and <paramref name="workw"/> array parameters. If the
-    /// supplied work arrays are null or too short, then new arrays will be allocated and returned via the
-    /// reference parameters when the method returns. Further calls to this method may then re-use the same array
-    /// references, and therefore the working arrays will naturally grow to whatever size is required. The work
-    /// array parameters must either all be supplied, or not supplied. If supplied they must all have the same
-    /// length.
+    /// Pass three nulls or three reusable arrays of the same length.
+    /// When a merge needs more workspace, the reference parameters return the larger arrays for reuse.
     /// </remarks>
     public static void Sort<K, V, W>(
         Span<K> keys,

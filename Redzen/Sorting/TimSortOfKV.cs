@@ -739,6 +739,10 @@ internal sealed class TimSort<K,V>
         Debug.Assert(lo == hi);
         ts.MergeForceCollapse(keys, vals);
         Debug.Assert(ts._stackSize == 1);
+
+        // EnsureCapacity may have grown the workspace during a merge.
+        work = ts._tmp;
+        workv = ts._tmpv;
     }
 
     /// <summary>
