@@ -31,6 +31,20 @@ public class Base64UtilsTests
     }
 
     [Theory]
+    [InlineData("!")]         // Invalid Base64.
+    [InlineData("")]          // Missing count.
+    [InlineData("gA==")]      // Incomplete multi-byte count.
+    [InlineData("/////w8=")]  // Negative count.
+    [InlineData("AQ==")]      // Count 1, no values.
+    [InlineData("AgA=")]      // Count 2, only one value.
+    [InlineData("AYA=")]      // Count 1, incomplete multi-byte value.
+    [InlineData("Af////8Q")]  // Value too large for a 32-bit integer.
+    public void FromBase64StringRejectsMalformedInput(string s)
+    {
+        Assert.Throws<ArgumentException>(nameof(s), () => Base64Utils.FromBase64String(s));
+    }
+
+    [Theory]
     [InlineData(new int[] { 123 })]
     [InlineData(new int[] { 5, 6 })]
     [InlineData(new int[] { 7, 8, 9 })]

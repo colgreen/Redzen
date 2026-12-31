@@ -66,8 +66,11 @@ public static class Base64Utils
     /// </summary>
     /// <param name="s">The base64 string containing the encoded integers/IDs.</param>
     /// <returns>A new array containing the decoded integers.</returns>
+    /// <exception cref="ArgumentException">The Base64 text or encoded sequence of integers is invalid or incomplete.</exception>
     public static int[] FromBase64String(string s)
     {
+        ArgumentNullException.ThrowIfNull(s);
+
         // Rent a byte array with sufficient length to store all of the decoded base64 bytes.
         // Notes.
         // Base64 is written in blocks of 4 characters, with '=' padding characters to ensure the base64 string length
@@ -82,16 +85,15 @@ public static class Base64Utils
                 throw new ArgumentException("Invalid base64", nameof(s));
             }
 
-            // Create a memory stream wrapper around the buffer byte array.
-            using var ms = new MemoryStream(buff);
-
-            // Create a binary reader for reading from the memory stream.
+            // The rest of the rented buffer may contain bytes from a previous user.
+            using var ms = new MemoryStream(buff, 0, bytesWritten, writable: false);
             using var reader = new BinaryReader(ms);
 
-            // Read the number of integers that are encoded in the stream.
-            var count = reader.Read7BitEncodedInt();
+            // Each remaining integer requires at least one byte.
+            int count = reader.Read7BitEncodedInt();
+            if(count < 0 || count > ms.Length - ms.Position)
+                throw new ArgumentException("Invalid encoded integer count.", nameof(s));
 
-            // Read the integers, and append to a list.
             var arr = new int[count];
 
             for(int i = 0; i < count; i++)
@@ -100,6 +102,10 @@ public static class Base64Utils
             }
 
             return arr;
+        }
+        catch(Exception ex) when(ex is EndOfStreamException or FormatException)
+        {
+            throw new ArgumentException("Invalid encoded integer sequence.", nameof(s), ex);
         }
         finally
         {
