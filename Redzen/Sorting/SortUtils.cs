@@ -17,8 +17,7 @@ public static class SortUtils
     /// <typeparam name="T">The span element type.</typeparam>
     /// <returns>True if the span elements are sorted in ascending order; otherwise false.</returns>
     /// <remarks>
-    /// This method requires that all of the span items are non-null. To perform the IsSorted test on a span
-    /// containing null elements use the overload of IsSortedAscending() that accepts an <see cref="IComparer{T}"/>.
+    /// Uses the default ordering for T, with nulls and floating-point NaNs first.
     /// </remarks>
     public static bool IsSortedAscending<T>(Span<T> span)
         where T : IComparable<T>
@@ -55,7 +54,7 @@ public static class SortUtils
 
     /// <summary>
     /// Sort the items in the provided span. In addition we ensure that items defined as equal are arranged
-    /// randomly.
+    /// randomly. Ties follow the default ordering for T, including pairs of nulls or NaNs.
     /// </summary>
     /// <typeparam name="T">The type of items in the span.</typeparam>
     /// <param name="span">The span of items to sort.</param>
@@ -223,10 +222,9 @@ public static class SortUtils
         if(typeof(T) == typeof(long)) return (long)(object)left > (long)(object)right ? true : false;
         if(typeof(T) == typeof(nuint)) return (nuint)(object)left > (nuint)(object)right ? true : false;
         if(typeof(T) == typeof(nint)) return (nint)(object)left > (nint)(object)right ? true : false;
-        if(typeof(T) == typeof(float)) return (float)(object)left > (float)(object)right ? true : false;
-        if(typeof(T) == typeof(double)) return (double)(object)left > (double)(object)right ? true : false;
-        if(typeof(T) == typeof(Half)) return (Half)(object)left > (Half)(object)right ? true : false;
-        return left.CompareTo(right) > 0 ? true : false;
+
+        // Use the same comparison as Span.Sort for NaNs, nulls and user-defined types.
+        return Comparer<T>.Default.Compare(left, right) > 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // compiles to a single comparison or method call
@@ -243,10 +241,9 @@ public static class SortUtils
         if(typeof(T) == typeof(long)) return (long)(object)left == (long)(object)right ? true : false;
         if(typeof(T) == typeof(nuint)) return (nuint)(object)left == (nuint)(object)right ? true : false;
         if(typeof(T) == typeof(nint)) return (nint)(object)left == (nint)(object)right ? true : false;
-        if(typeof(T) == typeof(float)) return (float)(object)left == (float)(object)right ? true : false;
-        if(typeof(T) == typeof(double)) return (double)(object)left == (double)(object)right ? true : false;
-        if(typeof(T) == typeof(Half)) return (Half)(object)left == (Half)(object)right ? true : false;
-        return left.CompareTo(right) == 0 ? true : false;
+
+        // Use the same comparison as Span.Sort for NaNs, nulls and user-defined types.
+        return Comparer<T>.Default.Compare(left, right) == 0;
     }
 
 #pragma warning restore IDE0075 // Simplify conditional expression

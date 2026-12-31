@@ -20,7 +20,9 @@ The pending runs must remain adjacent. The length invariants restored by `MergeC
 
 ## Input restrictions and mutation
 
-The following .NET 8 examples involve absent or incomplete public preconditions. They need separate treatment from ordinary distinct, aligned spans.
+**SortUtils.** The default sort uses `Span.Sort`, so its tie detection and sortedness check now use the same ordering as `Comparer<T>.Default` for NaNs and nulls. [Tests](../Redzen.Tests/Sorting/SortUtilsTests.cs) check both the order and the next seeded draw for Half, float, double, string and an integer control. **Seeded change.** Two NaNs now consume one shuffle draw, as they already did with an explicit default comparer. Nulls sort first and are shuffled together. The previous non-null restriction on the default sortedness check is lifted.
+
+The following .NET 8 examples describe the release baseline.
 
 - [TimSortUtils.LessThan](../Redzen/Sorting/TimSortUtils.cs) explicitly assumes no NaNs. The implementation files also assume non-null keys. These restrictions are absent from [TimSort.Sort](../Redzen/Sorting/TimSort.cs). `[2,NaN,1]` stayed unchanged for Half, float and double. All three double forms behaved alike. [SortUtils.IsSortedAscending](../Redzen/Sorting/SortUtils.cs) said true while the overload with `Comparer<double>.Default` said false. For two NaNs, `SortUnstable` made zero shuffle draws versus one with the default comparer. A null between `"b"` and `"a"` threw `NullReferenceException` in both TimSort and the default unstable sort. [IntroSort](../Redzen/Sorting/IntroSort.cs) explicitly excludes both kinds of keys.
 - With keys `[2,1]` and the **same** `[20,10]` passed as both value spans, both sorting families returned keys `[1,2]` and values still `[20,10]`. With a short third span `[200]`, IntroSort changed the first two spans before throwing `IndexOutOfRangeException`. Verify lengths and decide how to reject overlap before moving any records.

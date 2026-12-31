@@ -10,6 +10,44 @@ namespace Redzen.Sorting;
 
 public class SortUtilsTests
 {
+    [Fact]
+    public void IsSortedAscendingUsesTheDefaultOrderForNaN()
+    {
+        Assert.False(SortUtils.IsSortedAscending<double>([2, double.NaN, 1]));
+        Assert.False(SortUtils.IsSortedAscending<float>([1, float.NaN]));
+        Assert.False(SortUtils.IsSortedAscending<Half>([Half.One, Half.NaN]));
+        Assert.True(SortUtils.IsSortedAscending<double>([double.NaN, double.NaN, 0]));
+    }
+
+    [Fact]
+    public void DefaultAndExplicitComparersShuffleTheSameTies()
+    {
+        CheckTies<double>([1, double.NaN, 2, double.NaN]);
+        CheckTies<float>([float.NaN, float.NaN]);
+        CheckTies<Half>([Half.NaN, Half.One, Half.NaN]);
+        CheckTies<int>([2, 1, 2, 3, 1, 0]);
+    }
+
+    [Fact]
+    public void DefaultComparerPlacesNullsFirstAndShufflesThemTogether()
+    {
+        CheckTies<string>(["b", null, "a", null]);
+        Assert.False(SortUtils.IsSortedAscending<string>(["a", null]));
+    }
+
+    private static void CheckTies<T>(T[] values)
+        where T : IComparable<T>
+    {
+        T[] expected = values.ToArray();
+        var actualSource = RandomDefaults.CreateRandomSource(1);
+        var expectedSource = RandomDefaults.CreateRandomSource(1);
+        SortUtils.SortUnstable<T>(values, actualSource);
+        SortUtils.SortUnstable<T>(expected, Comparer<T>.Default, expectedSource);
+        Assert.Equal(expected, values);
+        Assert.True(SortUtils.IsSortedAscending<T>(values));
+        Assert.Equal(expectedSource.NextULong(), actualSource.NextULong());
+    }
+
     [Theory]
     [InlineData(new int[] { 2, 5, 7, 8, 12, 16, 32 })]
     [InlineData(new int[] { 2, 2, 5, 7, 8, 12, 16, 32 })]
