@@ -60,12 +60,12 @@ public static class SearchUtils
     /// <param name="compareFn">Comparison function. For comparing span elements based on the return value of this
     /// function that allows for comparison between two different types.</param>
     /// <returns>
-    /// The zero-based index of an item in the list, `value` is found; otherwise, a negative number that is the
+    /// The zero-based index of an item in the list, if `value` is found; otherwise, a negative number that is the
     /// bitwise complement of the index of the next item that is larger than `value` or, if there is no larger
     /// item, the bitwise complement of list.Count.
     /// </returns>
     /// <remarks>
-    /// Duplicate item are allowed. If the list contains more than one item equal to `value`, the method
+    /// Duplicate items are allowed. If the list contains more than one item equal to `value`, the method
     /// returns the index of only one of the occurrences, and not necessarily the first one.
     /// </remarks>
     public static int BinarySearch<T,V>(
@@ -92,14 +92,16 @@ public static class SearchUtils
     /// <param name="compareFn">Comparison function. For comparing span elements based on the return value of this
     /// function that allows for comparison between two different types.</param>
     /// <returns>
-    /// The zero-based index of an item in the list, if `value` is found; otherwise, a negative number that is the
-    /// bitwise complement of the index of the next item that is larger than `value` or, if there is no larger
-    /// item, the bitwise complement of `list.Count`.
+    /// The zero-based index in the list if a matching item is found. Otherwise the bitwise complement
+    /// of the insertion index within the range. If the value exceeds all items in the range, the insertion
+    /// index is <paramref name="index"/> plus <paramref name="length"/>.
     /// </returns>
     /// <remarks>
-    /// Duplicate item are allowed. If the list contains more than one item equal to `value`, the method
+    /// Duplicate items are allowed. If the list contains more than one item equal to `value`, the method
     /// returns the index of only one of the occurrences, and not necessarily the first one.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The index or length is negative.</exception>
+    /// <exception cref="ArgumentException">The combined range exceeds the list count.</exception>
     public static int BinarySearch<T,V>(
         IList<T> list,
         int index,
@@ -107,6 +109,11 @@ public static class SearchUtils
         V value,
         Func<T,V,int> compareFn)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if(length > list.Count - index)
+            throw new ArgumentException("The range exceeds the list count.");
+
         int lo = index;
         int hi = index + length - 1;
         while(lo <= hi)

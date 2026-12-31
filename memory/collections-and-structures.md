@@ -12,7 +12,7 @@ A span still points to its original storage if the list resizes. Reacquire it af
 
 **Owner decision · 31 December 2026.** On a one-item list, `AsSpan(1, 1)` and `RemoveRange(1, 1)` now throw `ArgumentException` for the combined range. Callers catching the previous `AggregateException` need to adapt. Negative arguments still give `ArgumentOutOfRangeException`. An empty two-argument range at the end remains valid. The single-argument `AsSpan(0)` on an empty list still throws, as tested.
 
-[SearchUtils.BinarySearch](../Redzen/SearchUtils.cs) on a subrange returns the complement of the end of the **range** for a high miss. Searching `[1,2,3,4]` at index 1, length 1 for 10 returned `~2`. Its XML describes `~list.Count`. Invalid ranges lack consistent validation, for example length −1 at index 1 returned `~1`. Preserve the distinction between whole-list and subrange insertion positions.
+[SearchUtils.BinarySearch](../Redzen/SearchUtils.cs) on a subrange returns the complement of the end of the **range** for a high miss. Searching `[1,2,3,4]` at index 1, length 1 for 10 returned `~2`. The XML incorrectly described `~list.Count`. Length −1 at index 1 returned `~1`. Batch 5 now checks the range before calculating the last index. [SearchUtilsTests](../Redzen.Tests/SearchUtilsTests.cs) compares every subrange of [1,3,5,7] with `Array.BinarySearch` and checks whole-list and span overloads.
 
 ## Rented arrays and random enumeration
 
