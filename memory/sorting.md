@@ -20,13 +20,35 @@ The pending runs must remain adjacent. The length invariants restored by `MergeC
 
 ## Input restrictions and mutation
 
-**SortUtils.** The default sort uses `Span.Sort`, so its tie detection and sortedness check now use the same ordering as `Comparer<T>.Default` for NaNs and nulls. [Tests](../Redzen.Tests/Sorting/SortUtilsTests.cs) check both the order and the next seeded draw for Half, float, double, string and an integer control. **Seeded change.** Two NaNs now consume one shuffle draw, as they already did with an explicit default comparer. Nulls sort first and are shuffled together. The previous non-null restriction on the default sortedness check is lifted.
+**SortUtils.** By owner decision the overloads of [IsSortedAscending and SortUnstable](../Redzen/Sorting/SortUtils.cs) without a comparer assume non-null elements without NaNs. They do not check these preconditions. `SortUnstable` calls `Span.Sort` first, then uses fast comparisons to identify ties. With unsupported inputs, a check can give a misleading result or a tie scan can fail after sorting has already changed the span.
+
+For spans that can contain nulls or NaNs, call `SortUtils.IsSortedAscending(span, Comparer<T>.Default)` or `SortUtils.SortUnstable(span, Comparer<T>.Default, rng)`. The explicit comparer orders these elements first and treats pairs as ties. [Tests](../Redzen.Tests/Sorting/SortUtilsTests.cs) verify the shuffle draw for a pair, then compare the fast and explicit overloads on supported inputs, including infinities and signed zeros.
 
 The following .NET 8 examples describe the release baseline.
 
 - [TimSortUtils.LessThan](../Redzen/Sorting/TimSortUtils.cs) explicitly assumes no NaNs. The implementation files also assume non-null keys. The [TimSort.Sort XML](../Redzen/Sorting/TimSort.cs) omitted these restrictions. `[2,NaN,1]` stayed unchanged for Half, float and double. All three double forms behaved alike. [SortUtils.IsSortedAscending](../Redzen/Sorting/SortUtils.cs) said true while the overload with `Comparer<double>.Default` said false. For two NaNs, `SortUnstable` made zero shuffle draws versus one with the default comparer. A null between `"b"` and `"a"` threw `NullReferenceException` in both TimSort and the default unstable sort. [IntroSort](../Redzen/Sorting/IntroSort.cs) already excluded both kinds of keys. **Owner decision.** Keep the fast comparisons and document the same unchecked restrictions on both families. Move records with null or NaN keys out of the slices beforehand. Accompanying values may include either. The sort order tests exercise these payloads with infinite and finite keys.
 - With keys `[2,1]` and the **same** `[20,10]` passed as both value spans, both sorting families returned keys `[1,2]` and values still `[20,10]`. With a short third span `[200]`, IntroSort changed the first two spans before throwing `IndexOutOfRangeException`. By owner decision, both families require equal lengths and reject overlap before moving any records, including for short inputs. Slice longer payloads to the active range explicitly. [SortValidation](../Redzen/Sorting/SortValidation.cs) compares distances in bytes because different element types can share storage. [Tests](../Redzen.Tests/Sorting/SortInputTests.cs) cover reference types, partial overlap, cast spans, adjacent slices, and shorter or longer values.
 - With keys 16–31 followed by 0–15 and values 100–131, pass the same 16-element `int[]` as both TimSort work arrays. Keys became 0–15 followed by **100–115**. Reusing the key array as its own work array also lost keys. Batch 7 enforces the documented all-null or equal-length requirement. It checks work arrays against each other and every input before sorting. Writable array types must match. Two distinct variables can start with the same empty array. Passing a single variable twice would lose a returned array. A `ref` parameter can also alias data, e.g. returning a new key buffer in `ref vals[0]` for a jagged value array overwrites a payload. [Workspace tests](../Redzen.Tests/Sorting/TimSortWorkspaceTests.cs) cover these cases and overlapping subranges.
+
+## Cost of default comparisons
+
+The first 17.0.0 candidate (`faefd53`) used `Comparer<T>.Default` for floating-point and reference comparisons in [SortUtils](../Redzen/Sorting/SortUtils.cs). This nearly doubled the time to check sorted floats with ties. The revised overloads use direct comparisons for Half, float and double, as [TimSort](../Redzen/Sorting/TimSortUtils.cs) and [IntroSort](../Redzen/Sorting/IntroSortOfKVW.cs) already did. Neither sorting algorithm calls `SortUtils`.
+
+For other types the helpers call `CompareTo`. Keep the receiver by reference for structs. For classes, loading the object reference into a local allowed the .NET 8 JIT to inline the sealed key comparison. Calling `CompareTo` on the `ref T` parameter left an interface call in the compiled benchmark loop and took 16.04 µs for the reference workload below.
+
+Mean µs per full `IsSortedAscending` check of 10,000 items on Windows x64, .NET 8.0.34.
+
+| Input | Published 16.0.0 | First candidate | Revised 17.0.0 |
+| --- | ---: | ---: | ---: |
+| Sorted uniform floats | 4.56 | 4.80 | 4.56 |
+| Sorted floats in groups of eight | 4.54 | 8.60 | 4.55 |
+| Sorted objects with distinct integer keys | 14.37 | 7.17 | 5.70 |
+
+Compile the same [SortUtilsBenchmarks](../Redzen.Benchmarks/Sorting/SortUtilsBenchmarks.cs) against each Release DLL. Use BenchmarkDotNet 0.15.8, default tiering, six warmups and twelve measured iterations targeting 180 ms each. The results depend on the caller. A separate generic caller with each DLL in its own load context took 51.7 µs for the reference check with the first candidate and 31.9 µs after the fix. For this comparison, alternate the DLLs, consume the result, warm up for 36 batches and compare medians of 15 batches of about 10 ms.
+
+Whole `SortUnstable` calls were close to 16.0.0. With 10,000 shuffled keys, the published and revised versions took 393 and 389 µs for floats, 903 and 869 µs for objects. For each index use integer key `i / 8`, shuffle once with `new System.Random(12345).Shuffle(keys)`, then cast to floats or construct one object per key. Include the copy to a working array in each call. Start the Redzen source at seed 1 and use 384 calls per iteration. The initial candidate's object timings varied too much to infer a reliable speedup.
+
+**Package check.** The fast and explicit default comparer paths agreed on all 46,655 inputs of length 0–5 drawn from six values for each of five types. Use negative infinity, −1, −0, +0, 1 and positive infinity for Half, float and double. For reference objects and large structs, use six distinct records with keys `i / 2` and compare only keys. Start both sources at seed 1. Compare sortedness before and after, the exact output (including zero sign and record identity) and the next random word after each shuffle.
 
 ## Reusing workspace
 

@@ -17,7 +17,9 @@ public static class SortUtils
     /// <typeparam name="T">The span element type.</typeparam>
     /// <returns>True if the span elements are sorted in ascending order; otherwise false.</returns>
     /// <remarks>
-    /// Uses the default ordering for T, with nulls and floating-point NaNs first.
+    /// Elements must be non-null and floating-point elements must not be NaN. This overload
+    /// uses fast comparisons without checking these preconditions. To order nulls or NaNs
+    /// first, pass <see cref="Comparer{T}.Default"/> to the overload that takes a comparer.
     /// </remarks>
     public static bool IsSortedAscending<T>(Span<T> span)
         where T : IComparable<T>
@@ -53,12 +55,16 @@ public static class SortUtils
     }
 
     /// <summary>
-    /// Sort the items in the provided span. In addition we ensure that items defined as equal are arranged
-    /// randomly. Ties follow the default ordering for T, including pairs of nulls or NaNs.
+    /// Sort the items in the provided span and randomly arrange items that compare equal.
     /// </summary>
     /// <typeparam name="T">The type of items in the span.</typeparam>
     /// <param name="span">The span of items to sort.</param>
     /// <param name="rng">Random number generator.</param>
+    /// <remarks>
+    /// Elements must be non-null and floating-point elements must not be NaN. The tie scan
+    /// assumes these preconditions without checking them. To sort and shuffle groups of nulls
+    /// or NaNs, pass <see cref="Comparer{T}.Default"/> to the overload that takes a comparer.
+    /// </remarks>
     public static void SortUnstable<T>(
         Span<T> span,
         IRandomSource rng)
@@ -208,6 +214,11 @@ public static class SortUtils
 
 #pragma warning disable IDE0075 // Simplify conditional expression
 
+    // Both helpers assume non-null elements and no NaNs. Keep large structs by ref.
+    // For reference types, loading the receiver into a local lets the .NET 8 JIT inline
+    // CompareTo for sealed keys. Calling it on the ref parameter can leave an interface
+    // call per pair. See SortUtilsBenchmarks.IsSortedAscending_ReferenceKeys.
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // compiles to a single comparison or method call
     private static bool GreaterThan<T>(ref T left, ref T right)
         where T : IComparable<T>
@@ -223,8 +234,13 @@ public static class SortUtils
         if(typeof(T) == typeof(nuint)) return (nuint)(object)left > (nuint)(object)right ? true : false;
         if(typeof(T) == typeof(nint)) return (nint)(object)left > (nint)(object)right ? true : false;
 
-        // Use the same comparison as Span.Sort for NaNs, nulls and user-defined types.
-        return Comparer<T>.Default.Compare(left, right) > 0;
+        if(typeof(T) == typeof(float)) return (float)(object)left > (float)(object)right ? true : false;
+        if(typeof(T) == typeof(double)) return (double)(object)left > (double)(object)right ? true : false;
+        if(typeof(T) == typeof(Half)) return (Half)(object)left > (Half)(object)right ? true : false;
+        if(typeof(T).IsValueType) return left.CompareTo(right) > 0;
+
+        T item = left;
+        return item.CompareTo(right) > 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // compiles to a single comparison or method call
@@ -242,8 +258,13 @@ public static class SortUtils
         if(typeof(T) == typeof(nuint)) return (nuint)(object)left == (nuint)(object)right ? true : false;
         if(typeof(T) == typeof(nint)) return (nint)(object)left == (nint)(object)right ? true : false;
 
-        // Use the same comparison as Span.Sort for NaNs, nulls and user-defined types.
-        return Comparer<T>.Default.Compare(left, right) == 0;
+        if(typeof(T) == typeof(float)) return (float)(object)left == (float)(object)right ? true : false;
+        if(typeof(T) == typeof(double)) return (double)(object)left == (double)(object)right ? true : false;
+        if(typeof(T) == typeof(Half)) return (Half)(object)left == (Half)(object)right ? true : false;
+        if(typeof(T).IsValueType) return left.CompareTo(right) == 0;
+
+        T item = left;
+        return item.CompareTo(right) == 0;
     }
 
 #pragma warning restore IDE0075 // Simplify conditional expression

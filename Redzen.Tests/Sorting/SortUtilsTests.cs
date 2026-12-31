@@ -11,33 +11,54 @@ namespace Redzen.Sorting;
 public class SortUtilsTests
 {
     [Fact]
-    public void IsSortedAscendingUsesTheDefaultOrderForNaN()
+    public void ExplicitDefaultComparerOrdersAndShufflesNullsAndNaNs()
     {
-        Assert.False(SortUtils.IsSortedAscending<double>([2, double.NaN, 1]));
-        Assert.False(SortUtils.IsSortedAscending<float>([1, float.NaN]));
-        Assert.False(SortUtils.IsSortedAscending<Half>([Half.One, Half.NaN]));
-        Assert.True(SortUtils.IsSortedAscending<double>([double.NaN, double.NaN, 0]));
+        CheckSpecialValue<double>(double.NaN, 1, 2);
+        CheckSpecialValue<float>(float.NaN, 1, 2);
+        CheckSpecialValue<Half>(Half.NaN, Half.Zero, Half.One);
+        CheckSpecialValue<string>(null, "a", "b");
+    }
+
+    private static void CheckSpecialValue<T>(T special, T low, T high)
+    {
+        T[] values = [high, special, low, special];
+        var comparer = Comparer<T>.Default;
+        Assert.False(SortUtils.IsSortedAscending(values, comparer));
+
+        var source = RandomDefaults.CreateRandomSource(1);
+        SortUtils.SortUnstable(values, comparer, source);
+
+        Assert.Equal([special, special, low, high], values);
+        Assert.True(SortUtils.IsSortedAscending(values, comparer));
+
+        // Only the pair of nulls or NaNs should consume a shuffle draw.
+        var expectedSource = RandomDefaults.CreateRandomSource(1);
+        expectedSource.Next(2);
+        Assert.Equal(expectedSource.NextULong(), source.NextULong());
     }
 
     [Fact]
-    public void DefaultAndExplicitComparersShuffleTheSameTies()
+    public void FastAndExplicitComparisonsAgreeOnOrderAndShuffleDraws()
     {
-        CheckTies<double>([1, double.NaN, 2, double.NaN]);
-        CheckTies<float>([float.NaN, float.NaN]);
-        CheckTies<Half>([Half.NaN, Half.One, Half.NaN]);
+        CheckTies<double>([1, -0.0, double.NegativeInfinity, 0, 1, double.PositiveInfinity]);
+        CheckTies<float>([float.PositiveInfinity, 1, 1, 1, -0f, 0f, float.NegativeInfinity]);
+        CheckTies<Half>([Half.One, Half.NegativeZero, Half.Zero, Half.One, Half.NegativeInfinity]);
+        CheckTies<string>(["b", "a", "b", "c", "a"]);
+        CheckTies<ReferenceKey>([new(2), new(1), new(2), new(2), new(1)]);
         CheckTies<int>([2, 1, 2, 3, 1, 0]);
     }
 
     [Fact]
-    public void DefaultComparerPlacesNullsFirstAndShufflesThemTogether()
+    public void FastCheckAcceptsEmptyAndSingleElementSpans()
     {
-        CheckTies<string>(["b", null, "a", null]);
-        Assert.False(SortUtils.IsSortedAscending<string>(["a", null]));
+        Assert.True(SortUtils.IsSortedAscending<float>([]));
+        Assert.True(SortUtils.IsSortedAscending<string>(["a"]));
     }
 
     private static void CheckTies<T>(T[] values)
         where T : IComparable<T>
     {
+        Assert.False(SortUtils.IsSortedAscending<T>(values));
         T[] expected = values.ToArray();
         var actualSource = RandomDefaults.CreateRandomSource(1);
         var expectedSource = RandomDefaults.CreateRandomSource(1);
@@ -311,6 +332,14 @@ public class SortUtilsTests
             arr[i] = new Item(segStartIdx, i + 100);
 
         return arr;
+    }
+
+    // Distinct objects can compare equal without being equal by identity.
+    sealed class ReferenceKey(int value) : IComparable<ReferenceKey>
+    {
+        readonly int _value = value;
+
+        public int CompareTo(ReferenceKey other) => _value.CompareTo(other._value);
     }
 
     struct Item : IComparable<Item>

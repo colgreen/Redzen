@@ -16,7 +16,7 @@ The [commands in AGENTS.md](../AGENTS.md#checks-from-the-solution-root) build al
 
 ### Benchmark setup findings
 
-The release review constructed the 24 listed classes and called their setup methods where present, using smaller sorting parameters. Two issues affected the single-precision measurements. After both fixes a Release check invoked all 142 benchmark methods across the 24 classes once, using the declared parameters and relevant global and iteration setup, without collecting BenchmarkDotNet timings.
+The release review constructed the 24 listed classes and called their setup methods where present, using smaller sorting parameters. Two issues affected the single-precision measurements. After both fixes a Release check invoked all 142 original benchmark methods once with their declared parameters and relevant global and iteration setup. The same check passed all 144 workloads after adding [sortedness benchmarks](sorting.md#cost-of-default-comparisons) for repeated floats and reference keys.
 
 - [MathSpanBenchmarks_Single](../Redzen.Benchmarks/MathSpanBenchmarks_Single.cs) was the only class that failed to initialise. Its second slice started at `1_000_0003` (10,000,003) in a buffer of 2,000,007 floats. Its constructor threw `ArgumentOutOfRangeException`. Batch 7 derives both slices and the allocation from one length. The slices match [the double setup](../Redzen.Benchmarks/MathSpanBenchmarks_Double.cs). A Release check confirmed two disjoint ranges of 1,000,003 elements and invoked all eight workloads after setup.
 - [NumericsUtilsBenchmarks_Single](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Single.cs) passed its float input to `StochasticRound<double>`. Batch 7 changed the type argument to float. To verify, invoke `StochasticRoundGeneric()` after setup and resolve its generic call in the compiled IL with `Module.ResolveMethod`. Before the fix both workloads called the double method. The single workload now calls `StochasticRound<float>` and the [double workload](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Double.cs) still uses double.
@@ -82,7 +82,7 @@ Use seed 1, restart the source for each workload and compare 10,000 outputs bit 
 | Double Box–Muller span, source-owning Box–Muller scalar, Ziggurat scalar | Zero in each case. |
 | Double uniforms | Zero over [−1,2), 5,007 between 1 and its successor, 10,000 over the full finite range. |
 | Discrete draws | 9,997 for 4,096 equal Half weights, 44 for 1,000 equal float weights and zero for double weights [6,3,1]. |
-| Next word after shuffling ties | Changed after sorting two NaNs. Zero differences after sorting [1,2,1,2,6,5,3]. |
+| Next word after shuffling ties | Zero differences for integers [1,2,1,2,6,5,3], doubles [1,2,−0,1,+0,2,6,5,3] and strings [c,a,b,a,c,d]. With an explicit default comparer, zero differences for two NaNs and for [null,b,null,a]. |
 
 ## Setup baseline
 

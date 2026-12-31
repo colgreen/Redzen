@@ -22,8 +22,9 @@
     <PackageReleaseNotes>
 Redzen 17.0.0 remains a single .NET 8 package. See the README for upgrade guidance.
 - FileByteArray replaces existing files only after initialisation. Fixes cover truncated stream data, incomplete Base64 input, encoder disposal and pooled histograms.
-- Seeded results can change for legacy XorShift, stateless Box-Muller, scaled uniforms, discrete distributions, extreme HighRes draws and SortUtils NaN ties.
+- Seeded results can change for legacy XorShift, stateless Box-Muller, scaled uniforms, discrete distributions and extreme HighRes draws.
 - TimSort and IntroSort require equally sized, disjoint input spans. TimSort validates and returns reusable work arrays. Both require non-null keys without NaNs.
+- SortUtils.IsSortedAscending and SortUtils.SortUnstable require an explicit comparer for spans containing nulls or NaNs.
 - LightweightList rejects incompatible backing arrays and throws ArgumentException for invalid combined ranges. Fixes also cover ring buffers, search, random ranges, compact integers and fixed-point decimals.
 - MathSpan extrema propagate NaN. MeanSquaredDelta returns zero for empty spans and throws OverflowException for unrepresentable integer results. Fixes also cover clipping, medians, means, rolling statistics and prime boundaries.
     </PackageReleaseNotes>
