@@ -115,7 +115,7 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The minimum value in the span.</returns>
+    /// <returns>The maximum value in the span.</returns>
     public static T Max<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
@@ -459,7 +459,7 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The sum of the elements.</returns>
+    /// <returns>The sum of the squares of the elements.</returns>
     public static T SumOfSquares<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {

@@ -12,7 +12,7 @@ public static class FloatUtils
     /// </summary>
     /// <typeparam name="T">The floating point value type.</typeparam>
     /// <param name="x">The value to test.</param>
-    /// <returns>true if the value is a real non-negative value; otherwise false.</returns>
+    /// <returns>True for a finite value with a clear sign bit. This accepts positive zero and rejects negative zero.</returns>
     public static bool IsNonNegativeReal<T>(T x)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
@@ -49,7 +49,7 @@ public static class FloatUtils
     /// </summary>
     /// <typeparam name="T">The floating point value type.</typeparam>
     /// <param name="x">The value to test.</param>
-    /// <returns>true if the value is a non-negative real value; otherwise false.</returns>
+    /// <returns>True for a finite value strictly greater than zero.</returns>
     public static bool IsPositiveReal<T>(T x)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
@@ -92,7 +92,7 @@ public static class FloatUtils
     /// </summary>
     /// <typeparam name="T">The floating point value type.</typeparam>
     /// <param name="s">The span to test.</param>
-    /// <returns>true if all of the span elements are non-negative real values; otherwise false.</returns>
+    /// <returns>True when every value is finite with a clear sign bit. Negative zero fails this check.</returns>
     public static bool AllNonNegativeReal<T>(ReadOnlySpan<T> s)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {

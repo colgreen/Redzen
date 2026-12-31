@@ -5,6 +5,16 @@ namespace Redzen;
 
 public class FloatUtilsTestsDouble
 {
+    [Fact]
+    public void NegativeZeroFailsBothPredicates()
+    {
+        double value = double.NegativeZero;
+        Assert.False(FloatUtils.IsNonNegativeReal(value));
+        Assert.False(FloatUtils.IsPositiveReal(value));
+        Assert.False(FloatUtils.AllNonNegativeReal<double>([value]));
+        Assert.False(FloatUtils.AllPositiveReal<double>([value]));
+    }
+
     [Theory]
     [InlineData(-1.0f, false)]
     [InlineData(-0.000001f, false)]
