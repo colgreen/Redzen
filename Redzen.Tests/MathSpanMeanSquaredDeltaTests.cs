@@ -6,6 +6,26 @@ namespace Redzen;
 public class MathSpanMeanSquaredDeltaTests
 {
     [Fact]
+    public void SinglePrecisionWidensBothHalvesOfEachVectorAndItsTail()
+    {
+        float x = MathF.ScaleB(1, 64);
+        for(int n=3; n <= (Vector<float>.Count * 4) + 1; n++)
+        {
+            float[] a = new float[n + 1];
+            float[] b = new float[n + 1];
+            for(int i=0; i < n; i++)
+            {
+                a[i + 1] = x;
+                b[n - 1 - i] = -x;
+                double sum = (2 * i == n - 1 ? 4d : 2d) * x * x;
+                Assert.Equal((float)(sum / n), MathSpan.MeanSquaredDelta<float>(a.AsSpan(1), b.AsSpan(0, n)));
+                a[i + 1] = 0;
+                b[n - 1 - i] = 0;
+            }
+        }
+    }
+
+    [Fact]
     public void IntegerIntermediatesCanExceedTheResultType()
     {
         Assert.Equal((byte)0, MathSpan.MeanSquaredDelta<byte>(new byte[256], new byte[256]));

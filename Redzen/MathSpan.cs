@@ -1,6 +1,7 @@
 ﻿// This file is part of the Redzen code library; Copyright Colin D. Green.
 // See LICENSE.txt for details.
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Redzen.Numerics;
 
 namespace Redzen;
@@ -326,10 +327,14 @@ public static class MathSpan
         if(a.IsEmpty)
             return T.Zero;
 
-        if(typeof(T) == typeof(Half) || typeof(T) == typeof(float))
+        if(typeof(T) == typeof(float))
         {
-            // Even the largest single-precision difference can be squared and
-            // accumulated in double precision for any span length.
+            double mean = MeanSquaredDeltaSingle(MemoryMarshal.Cast<T, float>(a), MemoryMarshal.Cast<T, float>(b));
+            return T.CreateChecked(mean);
+        }
+
+        if(typeof(T) == typeof(Half))
+        {
             double sum = 0;
             for(int i = 0; i < a.Length; i++)
             {
@@ -387,6 +392,41 @@ public static class MathSpan
             return ScaledMeanSquaredDelta(a, b, T.CreateChecked(65_536));
 
         return total / T.CreateChecked(a.Length);
+    }
+
+    private static double MeanSquaredDeltaSingle(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    {
+        // Widen before subtracting. Even the largest single-precision difference
+        // can be squared and accumulated in double precision for any span length.
+        int count = a.Length;
+        double sum = 0;
+        if(Vector.IsHardwareAccelerated && a.Length >= Vector<float>.Count)
+        {
+            var sumLo = Vector<double>.Zero;
+            var sumHi = Vector<double>.Zero;
+            do
+            {
+                Vector.Widen(new Vector<float>(a), out var aLo, out var aHi);
+                Vector.Widen(new Vector<float>(b), out var bLo, out var bHi);
+                var diffLo = aLo - bLo;
+                var diffHi = aHi - bHi;
+                sumLo += diffLo * diffLo;
+                sumHi += diffHi * diffHi;
+                a = a.Slice(Vector<float>.Count);
+                b = b.Slice(Vector<float>.Count);
+            }
+            while(a.Length >= Vector<float>.Count);
+
+            sum = Vector.Sum(sumLo + sumHi);
+        }
+
+        for(int i=0; i < a.Length; i++)
+        {
+            double diff = (double)a[i] - b[i];
+            sum += diff * diff;
+        }
+
+        return sum / count;
     }
 
     private static T ScaledMeanSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, T scale)
