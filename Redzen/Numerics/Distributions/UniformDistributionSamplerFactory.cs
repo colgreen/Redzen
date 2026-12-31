@@ -13,7 +13,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the uniform distribution with interval [0,1).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
     public static ISampler<T> CreateSampler<T>()
         where T : struct, IBinaryFloatingPointIeee754<T>
@@ -25,7 +25,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the uniform distribution with interval [0,1).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="seed">Random source seed.</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
     public static ISampler<T> CreateSampler<T>(ulong seed)
@@ -38,7 +38,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the uniform distribution with interval [0,1).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="rng">Random source.</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
     public static ISampler<T> CreateSampler<T>(IRandomSource rng)
@@ -50,7 +50,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="max">Maximum value (exclusive).</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
@@ -64,7 +64,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="max">Maximum value (exclusive).</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <param name="seed">Random source seed.</param>
@@ -79,7 +79,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="max">Maximum value (exclusive).</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <param name="rng">Random source.</param>
@@ -104,7 +104,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a stateless sampler for the uniform distribution with interval [0,1).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <returns>A new instance of <see cref="IStatelessSampler{T}"/>.</returns>
     public static IStatelessSampler<T> CreateStatelessSampler<T>()
         where T : struct, IBinaryFloatingPointIeee754<T>
@@ -115,7 +115,7 @@ public static class UniformDistributionSamplerFactory
     /// <summary>
     /// Create a stateless sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="max">Maximum value (exclusive).</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <returns>A new instance of <see cref="IStatelessSampler{T}"/>.</returns>

@@ -13,7 +13,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the standard Gaussian distribution.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
     public static ISampler<T> CreateSampler<T>()
         where T : struct, IBinaryFloatingPointIeee754<T>
@@ -25,7 +25,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the standard Gaussian distribution.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="seed">Random source seed.</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
     public static ISampler<T> CreateSampler<T>(ulong seed)
@@ -39,7 +39,7 @@ public static class GaussianDistributionSamplerFactory
     /// Create a sampler for the standard Gaussian distribution.
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
     public static ISampler<T> CreateSampler<T>(IRandomSource rng)
         where T : struct, IBinaryFloatingPointIeee754<T>
@@ -50,7 +50,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the Gaussian distribution with the specified mean and standard deviation.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="mean">Distribution mean.</param>
     /// <param name="stdDev">Distribution standard deviation.</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
@@ -64,7 +64,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the Gaussian distribution with the specified mean and standard deviation.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="mean">Distribution mean.</param>
     /// <param name="stdDev">Distribution standard deviation.</param>
     /// <param name="seed">Random source seed.</param>
@@ -79,7 +79,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a sampler for the Gaussian distribution with the specified mean and standard deviation.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="mean">Distribution mean.</param>
     /// <param name="stdDev">Distribution standard deviation.</param>
     /// <param name="rng">Random source.</param>
@@ -104,7 +104,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a stateless sampler for the standard Gaussian distribution.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <returns>A new instance of <see cref="IStatelessSampler{T}"/>.</returns>
     public static IStatelessSampler<T> CreateStatelessSampler<T>()
         where T : struct, IBinaryFloatingPointIeee754<T>
@@ -115,7 +115,7 @@ public static class GaussianDistributionSamplerFactory
     /// <summary>
     /// Create a stateless sampler for the Gaussian distribution with the specified mean and standard deviation.
     /// </summary>
-    /// <typeparam name="T">Data type of the samples.</typeparam>
+    /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
     /// <param name="mean">Distribution mean.</param>
     /// <param name="stdDev">Distribution standard deviation.</param>
     /// <returns>A new instance of <see cref="IStatelessSampler{T}"/>.</returns>
