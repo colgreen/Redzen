@@ -1,6 +1,6 @@
-﻿// A C# port of the xorshiro256++ pseudo random number generator (PRNG).
-// Original C source code was obtained from:
-//    http://xoshiro.di.unimi.it/xoshiro256starstar.c
+﻿// A C# port of the xoshiro256++ pseudo random number generator (PRNG).
+// Reference implementation:
+//    https://prng.di.unimi.it/xoshiro256plusplus.c
 //
 // See original headers below for more info.
 //
