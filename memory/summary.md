@@ -4,7 +4,7 @@ Redzen is a general-purpose C# library extracted in part from SharpNEAT for reus
 
 **Ready for owner review** — All [eight batches](plans/archive/release-bugfixes.md#batches) are complete on `fixes-20261231`. The single-package Release build passed with 835 tests and the intentional 4 GB skip, also with AVX2 or all hardware intrinsics disabled. The next decision is whether to publish 17.0.0. No tag, push or publication was requested. Consider a package split only after this release.
 
-The [upgrade guide](../README.md#upgrading-from-1600) covers behaviour changes since 16.0.0. The [compatibility review](build-and-package.md#redzen-1700) compares the packages, including [seeded differences](build-and-package.md#seeded-comparisons-with-1600) and the [cost of more accurate means](build-and-package.md#benchmark-setup-findings).
+Public and protected signatures match 16.0.0. The [upgrade guide](../README.md#upgrading-from-1600) covers the assembly version, [breaking changes and migration](../README.md#breaking-changes-and-migration), and [seeded replay](../README.md#replaying-a-seed). The [compatibility review](build-and-package.md#redzen-1700) records the package comparison and [examples checked against both DLLs](build-and-package.md#behaviour-compared-with-1600).
 
 ## Finding your way
 

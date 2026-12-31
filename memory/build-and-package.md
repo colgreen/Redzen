@@ -65,9 +65,26 @@ For a consumer check, use a fresh .NET 8 console project with C# 12, only the lo
 
 **Compatibility.** The [NuGet 16.0.0 package](https://www.nuget.org/packages/Redzen/16.0.0) passed `dotnet nuget verify --all` with network access and records commit `42861e2`, the local tag. Compare using `dotnet pack Redzen/Redzen.csproj -c Release --no-build` with `EnablePackageValidation=true`, `PackageValidationBaselinePath` pointing to the downloaded package, and both `ApiCompatEnableRuleCannotChangeParameterName` and `ApiCompatEnableRuleAttributesMustMatch` set to true. Standard API compatibility passed. Strict baseline mode reported only CP0003, the intentional change in assembly version from 16.0.0.0 to 17.0.0.0. There are no project suppressions for this. An independent reflection comparison found identical sets of 75 exported types and 583 entries including those types, public and protected methods, constructors, accessors and fields, with parameter names, defaults and generic constraints.
 
-A program compiled against the previous DLL exercised both versions in separate load contexts. For an empty integer squared difference the former divide-by-zero now returns zero. For the two extreme ints the previous result of 1 became an overflow exception. Invalid combined list ranges changed exception type, and mismatched or overlapping sort spans and covariant list storage now throw before mutation.
+When switching validation modes, check the build log for `RunPackageValidation`. The SDK can reuse the previous result after a change in command-line properties alone. With SDK 11.0.101, passing a fresh file path under ignored `tmp/` for `_ApiCompatValidatePackageSemaphoreFile` forced each comparison to run.
 
 **Package checks.** Inspect `Redzen/bin/Release/Redzen.17.0.0.nupkg` as a ZIP. It has one target, `lib/net8.0`, with a DLL and XML documentation, the README and standard NuGet metadata. The manifest has no runtime dependencies. The [example check](#single-package-release-baseline) used version `[17.0.0]` in a new project with a fresh restore folder. The restored package, DLL and XML matched the Release files by hash. The packaged README matched the checkout. Each of its three C# blocks ran independently and produced the baseline output.
+
+### Behaviour compared with 16.0.0
+
+The [packaged upgrade guide](../README.md#upgrading-from-1600) distinguishes behaviour changes from [existing restrictions](../README.md#existing-restrictions). To check a consumer compiled against 16.0.0, load the same program with each package DLL in separate `AssemblyLoadContext` instances. Selected results on .NET 8.0.34 follow.
+
+| Input | 16.0.0 | 17.0.0 |
+| --- | --- | --- |
+| TimSort keys [2,1], values [20,10,55] | Values [10,20,55] | `ArgumentException` |
+| Same inputs, `values.AsSpan(0, keys.Length)` | Values [10,20,55] | Values [10,20,55] |
+| TimSort on two items, one null `int[]` variable passed by reference twice | Accepted | `ArgumentException` |
+| One-item list, `AsSpan(1,1)` or `RemoveRange(1,1)` | `AggregateException` | `ArgumentException` |
+| `LightweightList<object>.SetInternalArray(new string[3])` | Count 3 | `ArgumentException` |
+| `MeanSquaredDelta<int>` on [int.MinValue] and [int.MaxValue] | 1 | `OverflowException` |
+| `MeanSquaredDelta` on two empty spans | NaN for double, `DivideByZeroException` for int and decimal | 0 for each |
+| `HistogramData.LookupBinIndex(1)` on [0,1] with two bins | 2 | 1 |
+| `new FileByteArray(path, -1)` over a two-byte file | `OverflowException`, file truncated to zero bytes | `ArgumentOutOfRangeException`, file still two bytes |
+| `SortUtils.IsSortedAscending<double>` on [2,NaN,1] | True without a comparer, false with the explicit default | Same |
 
 ### Seeded comparisons with 16.0.0
 

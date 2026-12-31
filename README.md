@@ -12,6 +12,8 @@ Redzen currently targets .NET 8 (`net8.0`). To install [Redzen from NuGet](https
 dotnet add package Redzen
 ```
 
+If you use 16.0.0, [review the breaking changes](#upgrading-from-1600) before upgrading.
+
 ## Examples
 
 Each example runs on its own as `Program.cs` in a console project using C# 12 or later.
@@ -81,15 +83,56 @@ The sort is stable. A and C both reported at time 30, so their readings keep the
 
 ## Upgrading from 16.0.0
 
-Redzen 17.0.0 keeps a single .NET 8 package. Review these behaviour changes before upgrading.
+**Public and protected API signatures are unchanged.** Redzen still ships as one `net8.0` package. If you check the exact assembly version, update it from `16.0.0.0` to `17.0.0.0`.
 
-- **Replaying a seed.** The obsolete `XorShiftRandom` now retains its full state after partial byte fills and corrects its non-zero Half draws. Stateless Box–Muller scalar calls draw a fresh pair each time. The source-owning sampler still caches the second value. Scaled uniform endpoints, very small `NextDoubleHighRes` results and discrete sampling can also change. Rebuild a discrete distribution when changing its weights.
-- **Sorting.** Pass equal-length, non-overlapping spans to `TimSort` and `IntroSort`. Slice longer arrays to the active length. Exclude null and NaN keys before sorting. Both are fine as payloads. For TimSort workspace, pass separate variables containing either all nulls or equally sized, disjoint arrays that do not overlap the inputs.
-- **Sorting helpers.** The `SortUtils.IsSortedAscending` and `SortUtils.SortUnstable` overloads without a comparer assume non-null elements without NaNs. If the span can contain either, pass `Comparer<T>.Default` explicitly to put them first and treat them as ties, or supply your own comparer.
-- **Lists and buffers.** `LightweightList<T>` rejects incompatible backing arrays. If you catch `AggregateException` around `AsSpan(start, length)` or `RemoveRange`, catch `ArgumentException` for a combined range past the count. `CircularBuffer<T>` requires positive capacity and valid live indices. Treat each `RentedArray<T>` as a single-owner rental. Dispose only the owner, once.
-- **Numbers.** `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. `Clip` rejects reversed or NaN bounds. `MeanSquaredDelta` returns zero for two empty spans and throws `OverflowException` if an integer result cannot fit. Statistics and medians can differ due to wider arithmetic. Histograms require finite samples and a positive bin count. `PrimeUtils` treats 2 as the first prime.
-- **Compact storage.** `CompactIntegerList` counts distinct integers and enumerates them in order. `FixedPointDecimal.TryParse` accepts up to six fractional digits. Use `TryParseTruncate` to discard extra digits and clamp out-of-range magnitudes. Both reject malformed text.
-- **Files and streams.** `FileByteArray(path, length)` initialises a sibling file before replacing the destination. Allow space for both files and permission to create and rename files. File identity and metadata may change. `MemoryBlockStream` zeroes gaps after truncation. Incomplete Base64 integer sequences now throw `ArgumentException`.
+**The breaking changes are behavioural.** Existing calls can throw new exceptions, produce different results or consume a different number of random draws.
+
+### Breaking changes and migration
+
+| API | What changes in 17.0.0 | What to do |
+| --- | --- | --- |
+| `TimSort.Sort`, `IntroSort.Sort` | Unequal or overlapping spans now throw `ArgumentException` before sorting. In 16 a longer value span could work. | Pass disjoint spans of equal length. For a longer array, pass `values.AsSpan(0, keys.Length)`. |
+| `TimSort.Sort` with workspace | Mixing null and non-null work arrays, passing unequal lengths or overlapping storage (including `ref` arguments) throws `ArgumentException`. A covariant work array can throw `ArrayTypeMismatchException`. | Start with separate variables set to null and reuse the arrays returned by reference. If supplying arrays, use the exact element types, equal lengths and storage separate from each other and the inputs. |
+| `LightweightList<T>.SetInternalArray` | Both overloads reject covariant arrays with `ArgumentException`. The count may now equal the array length, including zero. | For `LightweightList<object>`, copy a `string[]` into an `object[]`. A cast alone keeps the original array type. |
+| `LightweightList<T>.AsSpan(start, length)` and `RemoveRange(index, count)` | A combined range past `Count` now throws `ArgumentException` instead of `AggregateException`. | Update exception handlers. Negative arguments still throw `ArgumentOutOfRangeException`. |
+| `MathSpan.MeanSquaredDelta` | Two empty spans return zero for all types. In 16 they produced NaN for binary floating point or `DivideByZeroException` for integers and decimal. An out-of-range integer result now throws `OverflowException`. | Check for empty spans before calling if you must distinguish missing data from zero. Widen integer inputs when necessary. |
+| `FileByteArray(filePath, length)` | A new zero-filled file replaces the destination only after initialisation succeeds. Previously the constructor truncated the existing file in place. Identity and metadata can change. | Allow space for both files and permission to create and rename in the directory. On Windows the new handle permits deletion and renaming. |
+| `DiscreteDistribution<T>` | The constructor now caches the total after normalising the supplied array in place. Editing `Probabilities` can leave that total stale. | Rebuild the distribution when weights change. If all probabilities would round to zero, construction throws `ArgumentException`. Use a wider type. |
+
+### Input validation and resource lifetimes
+
+- `SearchUtils.BinarySearch` on a list range throws `ArgumentOutOfRangeException` for a negative index or length and `ArgumentException` for a range beyond `Count`. A miss still returns the complement of the insertion index within that range.
+- `CircularBuffer<T>` and `KeyedCircularBuffer<K,V>` throw `ArgumentOutOfRangeException` for non-positive capacity. In a non-empty buffer, positional indices outside `[0, Length)` throw `IndexOutOfRangeException`. Rejecting a duplicate key leaves the buffer intact.
+- `MathSpan.Clip` throws `ArgumentException` before writing if either bound is NaN or the minimum exceeds the maximum.
+- `HistogramData.BuildHistogramData` throws `ArgumentException` for empty or non-finite input. A non-positive bin count or a bin width that rounds to zero throws `ArgumentOutOfRangeException`, as does passing NaN to `LookupBinIndex`. Copy bins before disposal. Afterwards, `GetBinSpan` and in-range lookups throw `ObjectDisposedException`.
+- `MemoryBlockStream` throws `ArgumentOutOfRangeException` for a non-positive block size. Seeks before zero or past `int.MaxValue` fail without moving the position. `SetLength` on a closed stream throws `ObjectDisposedException`. Extending a truncated stream fills gaps with zeroes.
+- `FileByteArray(filePath)` throws `IOException` for files larger than `int.MaxValue` bytes. The creation overload throws `ArgumentOutOfRangeException` for a negative length before touching the destination.
+- `Base64Utils.FromBase64String` throws `ArgumentException` for invalid or incomplete encoded integers and `ArgumentNullException` for null. `Base64EncodingOutputStream` finalises once and closes the underlying stream even if the final write fails, unless you pass `leaveOpen: true`.
+- `BoolArray` throws `ArgumentNullException` for a null backing array and `ArgumentOutOfRangeException` if the bit count rounded up to a multiple of 32 exceeds `int.MaxValue`.
+- `DefaultRandomSeedSource` throws `ArgumentOutOfRangeException` for concurrency levels above 2²⁷. `DiscreteDistributionUtils.SampleUniformWithoutReplacement` throws the same exception for negative counts or more than `Array.MaxLength` outcomes with a non-empty sample.
+
+### Results that can change
+
+- `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. Filter NaNs first to ignore them. Recheck exact results for means, even-length medians, `MeanSquaredDelta` and `CircularBufferWithStats<T>` after changes to precision and overflow handling.
+- Histogram counts and lookups now agree at bin boundaries. The maximum belongs to the last bin. Automatic sizing can produce an extra bin at perfect cubes, for example eight bins for 64 non-constant samples, up from seven.
+- `CompactIntegerList` stores distinct values in order. Input `[1, 1, 2]` now has `Count == 2`. `EnumerableUtils.RangeRandomOrder` with count zero returns an empty sequence.
+- `FixedPointDecimal` orders negative values numerically. Re-sort stored values if they relied on the old order. Both parsers now accept `.5` and reject malformed text such as `+` or `1.123456junk`. `TryParse` allows up to six fractional digits. `TryParseTruncate` discards additional digits towards zero and clamps out-of-range values.
+- `PrimeUtils.IsPrime` returns false below 2. `CeilingPrime(0)` and `CeilingPrime(1)` return 2, and inputs 710–718 now return 719.
+
+### Replaying a seed
+
+Keep the Redzen version with any seed used for exact replay. Check saved sequences before regenerating expected results.
+
+- With the obsolete `XorShiftRandom`, `NextBytes` can change subsequent draws when the byte count is not a multiple of four. `NextHalfNonZero` now stays in (0, 1], and both generic unit-interval methods accept `Half`.
+- Scalar `BoxMullerGaussianStatelessSampler` calls for float and double draw a fresh pair each time. Span fills can still use both values within one call. The source-owning sampler still caches its spare value.
+- Scaled uniform samples can differ near an excluded upper endpoint or when subtracting finite bounds overflows. Very small `NextDoubleHighRes` results can also differ.
+- `DiscreteDistribution<T>` uses wider arithmetic. It now calls `NextDouble()` on the random source instead of `NextUnitInterval<T>()` for all `Half` distributions and for `float` distributions with more than 2²⁴ outcomes.
+
+### Existing restrictions
+
+`TimSort` and `IntroSort` assume non-null keys without NaNs. Either is fine in accompanying values. The `SortUtils.IsSortedAscending` and `SortUtils.SortUnstable` overloads without a comparer make the same assumption about their elements. Pass `Comparer<T>.Default` explicitly to those helpers to order nulls and NaNs first and group ties.
+
+`RentedArray<T>` remains a single-owner struct. Disposing a default instance is now safe. Dispose the owner once and avoid disposing copies.
 
 ## Redzen project map
 

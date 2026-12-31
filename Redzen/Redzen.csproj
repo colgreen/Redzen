@@ -20,13 +20,18 @@
     <PackageTags>C# .NET rng prng ziggurat gaussian io sorting timsort xoshiro wyrand random math numerics</PackageTags>
 	  <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>
-Redzen 17.0.0 remains a single .NET 8 package. See the README for upgrade guidance.
-- FileByteArray replaces existing files only after initialisation. Fixes cover truncated stream data, incomplete Base64 input, encoder disposal and pooled histograms.
-- Seeded results can change for legacy XorShift, stateless Box-Muller, scaled uniforms, discrete distributions and extreme HighRes draws.
-- TimSort and IntroSort require equally sized, disjoint input spans. TimSort validates and returns reusable work arrays. Both require non-null keys without NaNs.
-- SortUtils.IsSortedAscending and SortUtils.SortUnstable require an explicit comparer for spans containing nulls or NaNs.
-- LightweightList rejects incompatible backing arrays and throws ArgumentException for invalid combined ranges. Fixes also cover ring buffers, search, random ranges, compact integers and fixed-point decimals.
-- MathSpan extrema propagate NaN. MeanSquaredDelta returns zero for empty spans and throws OverflowException for unrepresentable integer results. Fixes also cover clipping, medians, means, rolling statistics and prime boundaries.
+Redzen 17.0.0 keeps the public and protected API signatures of 16.0.0 in one .NET 8 package. The assembly version is 17.0.0.0.
+
+Breaking behaviour changes and migration steps are covered in the README under "Upgrading from 16.0.0".
+- TimSort and IntroSort reject unequal or overlapping spans. Slice longer arrays to the key count. TimSort also validates workspace and returns grown arrays for reuse.
+- LightweightList rejects covariant backing arrays. Invalid combined ranges in AsSpan and RemoveRange now throw ArgumentException instead of AggregateException.
+- MeanSquaredDelta returns zero for two empty spans and throws OverflowException for an out-of-range integer result. MathSpan extrema propagate NaN. Clip rejects reversed or NaN bounds.
+- FileByteArray creation replaces the destination after initialisation. Allow space for both files and permission to create and rename in the directory.
+- Check range, capacity and lifetime assumptions for binary search, circular buffers, histograms and streams. Incomplete Base64 integers throw ArgumentException.
+- Rebuild discrete distributions when weights change. Check seeded replay for legacy XorShift, stateless Box-Muller, scaled uniforms, discrete distributions and extreme HighRes inputs.
+- Recheck compact integer counts, fixed-point ordering and parsing, and numerical results.
+
+As before, exclude null and NaN keys from TimSort and IntroSort. For these values in SortUtils.IsSortedAscending or SortUtils.SortUnstable, pass an explicit comparer.
     </PackageReleaseNotes>
     <Authors>Colin D. Green</Authors>
     <NeutralLanguage>en</NeutralLanguage>
