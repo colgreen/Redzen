@@ -232,7 +232,7 @@ public sealed class XorShiftRandom : IRandomSource
             }
         }
 
-        // Convert back to one based indexing instead of groups of four bytes.
+        // Convert the word index to a byte index.
         i *= 4;
 
         // Fill any remaining bytes in the span that occur when its length is not a multiple of four.
@@ -247,11 +247,12 @@ public sealed class XorShiftRandom : IRandomSource
 
             w = (w^(w>>19))^(t^(t>>8));
 
-            // Allocate one byte at a time until we reach the end of the span.
+            // Emit the tail from a copy so the full word remains in the generator state.
+            uint tail = w;
             while(i < span.Length)
             {
-                span[i++] = (byte)w;
-                w >>= 8;
+                span[i++] = (byte)tail;
+                tail >>= 8;
             }
         }
 
