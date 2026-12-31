@@ -27,7 +27,7 @@ public sealed class Int32Sequence
     }
 
     /// <summary>
-    /// Get the next ID without incrementing (peek the ID).
+    /// Gets the next ID without incrementing. A value of <see cref="int.MaxValue"/> indicates exhaustion.
     /// </summary>
     public int Peek => _next;
 
@@ -35,9 +35,10 @@ public sealed class Int32Sequence
     /// Gets the next integer.
     /// </summary>
     /// <returns>The next integer in the sequence.</returns>
-    /// <remarks>
-    /// The sequence 'wraps around' to zero when int.MaxValue is reached.
-    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// The next value is <see cref="int.MaxValue"/>. This value is never issued.
+    /// The sequence remains exhausted until explicitly reset to a lower value.
+    /// </exception>
     public int Next()
     {
         if(_next == int.MaxValue)

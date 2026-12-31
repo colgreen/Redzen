@@ -35,7 +35,7 @@ A span still points to its original storage if the list resizes. Reacquire it af
 
 **Indexing.** Batch 5 requires positive capacity for both the base and keyed buffer. The getter checks live bounds before wrapping and reports an empty buffer separately. Earlier, capacity 3 with just 42 enqueued returned 0 at index 1. The XML has been corrected to describe a getter.
 
-**ID exhaustion.** [Int32Sequence.Next](../Redzen/Structures/Int32Sequence.cs) documents wrapping to zero at `int.MaxValue`. Its guard throws `InvalidOperationException` before returning that value. This matters for callers relying on ID continuity or uniqueness.
+**ID exhaustion.** [Int32Sequence.Next](../Redzen/Structures/Int32Sequence.cs) throws `InvalidOperationException` when `Peek` reaches `int.MaxValue`. Batch 5 corrects the XML that promised a wrap to zero. Keep the existing implementation to avoid silently issuing IDs twice. [Tests](../Redzen.Tests/Structures/Int32SequenceTests.cs) require repeated failure until explicitly reset.
 
 ### Ring state after removal or rejection
 
