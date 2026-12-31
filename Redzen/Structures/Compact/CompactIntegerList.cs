@@ -3,14 +3,14 @@
 namespace Redzen.Structures.Compact;
 
 /// <summary>
-/// A compact list of sequential integer values.
+/// A compact list of distinct integer values in ascending order.
 ///
 /// Each integer is represented by a single bit in a bitmap. The bitmap is broken into a series of
 /// bitmap chunks, each of which has a base value which is the integer value represented by the first bit
 /// in the chunk.
 ///
 /// This class is useful when caching the results of a search over a list. The search results can be represented
-/// as a list on indexes into the list, the resulting integer list can then be compactly stored using an instance of this
+/// as a list of indexes into the list, the resulting integer list can then be compactly stored using an instance of this
 /// class.
 ///
 /// E.g. 50,000 results would normally require 50,000 * 4 = 200,000 bytes.
@@ -35,7 +35,7 @@ public sealed class CompactIntegerList : IEnumerable<int>
     /// <summary>
     /// Construct a CompactIntegerList from the provided list of integers.
     /// </summary>
-    /// <param name="intList">A collection of integers to populate with.</param>
+    /// <param name="intList">Input values. Duplicates are stored once. Unordered input is sorted on a copy.</param>
     public CompactIntegerList(IList<int>? intList)
     {
         if(intList is null || intList.Count == 0)
@@ -45,8 +45,19 @@ public sealed class CompactIntegerList : IEnumerable<int>
         }
         else
         {
-            _count = intList.Count;
-            _bitmapChunks = BuildChunks(intList, 1024);
+            // Search results are usually ordered. Only copy when a value is out of order.
+            for(int i=1; i < intList.Count; i++)
+            {
+                if(intList[i] < intList[i - 1])
+                {
+                    int[] sorted = intList.ToArray();
+                    Array.Sort(sorted);
+                    intList = sorted;
+                    break;
+                }
+            }
+
+            _bitmapChunks = BuildChunks(intList, 1024, out _count);
         }
     }
 
@@ -81,10 +92,10 @@ public sealed class CompactIntegerList : IEnumerable<int>
 
                 // Loop over bits in the current uint and yield the set bits.
                 uint block = chunk._bitmap[j];
-                for(int k=0, l = chunk._baseValue + (j<<5); k<32; k++, l++)
+                for(int k=0; k < 32; k++)
                 {
                     if((block & 0x1) != 0)
-                        yield return l;
+                        yield return chunk._baseValue + (j<<5) + k;
 
                     block >>= 1;
                 }
@@ -116,10 +127,10 @@ public sealed class CompactIntegerList : IEnumerable<int>
 
                 // Loop over bits in the current uint and yield the set bits.
                 uint block = chunk._bitmap[j];
-                for(int k=0, l = chunk._baseValue + (j<<5) + 31; k<32; k++, l--)
+                for(int k=31; k >= 0; k--)
                 {
                     if((block & 0x80000000) != 0)
-                        yield return l;
+                        yield return chunk._baseValue + (j<<5) + k;
 
                     block <<= 1;
                 }
@@ -150,12 +161,14 @@ public sealed class CompactIntegerList : IEnumerable<int>
     /// </summary>
     /// <param name="intList">A collection of integers to populate with.</param>
     /// <param name="chunkSize">The chunk size.</param>
+    /// <param name="distinctCount">The number of distinct values stored.</param>
     /// <returns>An array of <see cref="BitmapChunk"/> containing the <paramref name="intList"/>.</returns>
-    private static BitmapChunk[] BuildChunks(IList<int> intList, int chunkSize)
+    private static BitmapChunk[] BuildChunks(IList<int> intList, int chunkSize, out int distinctCount)
     {
         List<BitmapChunk> chunkList = new(20);
 
-        // Index into indexList.
+        distinctCount = 0;
+        int previous = 0;
         int idx = 0;
         int count = intList.Count;
 
@@ -165,14 +178,19 @@ public sealed class CompactIntegerList : IEnumerable<int>
             int val = intList[idx];
             BitmapChunk chunk = new(val, chunkSize);
             chunkList.Add(chunk);
-            int chunkBound = val + chunkSize;
+            long chunkBound = (long)val + chunkSize;
 
             // Iterate through all values that are represented by the current chunk.
             do
             {
-                chunk.SetBitForValue(val);
+                if(idx == 0 || val != previous)
+                {
+                    chunk.SetBitForValue(val);
+                    distinctCount++;
+                    previous = val;
+                }
             }
-            while(++idx < count &&  (val = intList[idx]) < chunkBound);
+            while(++idx < count && (val = intList[idx]) < chunkBound);
         }
 
         // Return the chunks as an array.
