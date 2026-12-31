@@ -61,6 +61,6 @@ The Release filter `FullyQualifiedName~Redzen.MathSpan|FullyQualifiedName~Redzen
 
 ## Prime helper boundaries
 
-[PrimeUtils](../Redzen/PrimeUtils.cs) advertises the smallest prime at or above a non-negative input. The table starts with 1, ends at 709 and is used below 719. The search above the table starts only at 719. In setup, `IsPrime(1)` returned true and `CeilingPrime(710)` threw `InvalidOperationException`. By inspection, 0 and 1 both map to 1 and inputs 710 through 718 exhaust the table. The reason for including 1 is unclear. No dedicated prime fixture was found in [the test project](../Redzen.Tests/).
+[PrimeUtils](../Redzen/PrimeUtils.cs) advertises the smallest prime at or above a non-negative input. The old table started with 1, ended at 709 and was used below 719. Against a sieve, 0 and 1 mapped to 1 and ceilings 710–718 threw. `IsPrime` returned true for 1 and for −1, −3 and −9, which skipped the divisor loop.
 
-Against a sieve through 100,003, the only `CeilingPrime` discrepancies for 0–100,000 were 0, 1 and the full 710–718 gap. The only `IsPrime` discrepancy over that range was 1. `IsPrime(-9)`, `IsPrime(-3)` and `IsPrime(-1)` also returned true. The odd branch skips the divisor loop for these inputs. `CeilingPrime` rejects negatives explicitly. Check 2, 709, 719 and `int.MaxValue` as passing controls.
+**Batch 6.** No internal caller relied on 1. Start the table at 2 and switch to testing odd candidates immediately after the table's final entry. Inputs below 2 are never prime. Negative ceilings still throw. [Tests](../Redzen.Tests/PrimeUtilsTests.cs) compare both functions with a sieve through 100,003 and check signed limits and the 709–719 boundary.
