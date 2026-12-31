@@ -8,6 +8,7 @@ namespace Redzen.Sorting;
 /// <remarks>
 /// Small sorts can complete without workspace. When a sort uses workspace, the reference
 /// parameters return the arrays after any growth during merging, ready for reuse.
+/// Use separate variables for each array. All spans and work arrays must be disjoint.
 /// </remarks>
 public static class TimSort
 {
@@ -32,9 +33,13 @@ public static class TimSort
     /// <remarks>
     /// Pass null or a reusable array. If a larger array is needed, it is returned in <paramref name="work"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">The input span overlaps the work array or its reference parameter.</exception>
+    /// <exception cref="ArrayTypeMismatchException">The work array cannot store every value of its element type.</exception>
     public static void Sort<T>(Span<T> span, ref T[]? work)
         where T : IComparable<T>
     {
+        SortValidation.ValidateWorkspace(span, ref work);
+
         TimSort<T>.Sort(span, ref work);
     }
 
@@ -56,7 +61,8 @@ public static class TimSort
     {
         K[]? work = null;
         V[]? workv = null;
-        Sort(keys, vals, ref work, ref workv);
+        SortValidation.ValidateInputs(keys, vals);
+        TimSort<K, V>.Sort(keys, vals, ref work, ref workv);
     }
 
     /// <summary>
@@ -72,7 +78,11 @@ public static class TimSort
     /// Pass two nulls or two reusable arrays of the same length.
     /// When a merge needs more workspace, the reference parameters return the larger arrays for reuse.
     /// </remarks>
-    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
+    /// <exception cref="ArgumentException">
+    /// The input spans differ in length, the work arrays are incomplete or differ in length,
+    /// or any inputs, work arrays or reference parameters overlap.
+    /// </exception>
+    /// <exception cref="ArrayTypeMismatchException">A work array cannot store every value of its element type.</exception>
     public static void Sort<K,V>(
         Span<K> keys,
         Span<V> vals,
@@ -81,6 +91,10 @@ public static class TimSort
         where K : IComparable<K>
     {
         SortValidation.ValidateInputs(keys, vals);
+        SortValidation.ValidateWorkArrays(ref work, ref workv);
+        SortValidation.ValidateWorkspace(keys, ref work, ref workv);
+        SortValidation.ValidateWorkspace(vals, ref work, ref workv);
+
         TimSort<K, V>.Sort(
             keys, vals,
             ref work,
@@ -111,7 +125,8 @@ public static class TimSort
         K[]? work = null;
         V[]? workv = null;
         W[]? workw = null;
-        Sort(keys, vals, wals, ref work, ref workv, ref workw);
+        SortValidation.ValidateInputs(keys, vals, wals);
+        TimSort<K, V, W>.Sort(keys, vals, wals, ref work, ref workv, ref workw);
     }
 
     /// <summary>
@@ -130,7 +145,11 @@ public static class TimSort
     /// Pass three nulls or three reusable arrays of the same length.
     /// When a merge needs more workspace, the reference parameters return the larger arrays for reuse.
     /// </remarks>
-    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
+    /// <exception cref="ArgumentException">
+    /// The input spans differ in length, the work arrays are incomplete or differ in length,
+    /// or any inputs, work arrays or reference parameters overlap.
+    /// </exception>
+    /// <exception cref="ArrayTypeMismatchException">A work array cannot store every value of its element type.</exception>
     public static void Sort<K, V, W>(
         Span<K> keys,
         Span<V> vals,
@@ -141,6 +160,13 @@ public static class TimSort
         where K : IComparable<K>
     {
         SortValidation.ValidateInputs(keys, vals, wals);
+        SortValidation.ValidateWorkArrays(ref work, ref workv);
+        SortValidation.ValidateWorkArrays(ref work, ref workw);
+        SortValidation.ValidateWorkArrays(ref workv, ref workw);
+        SortValidation.ValidateWorkspace(keys, ref work, ref workv, ref workw);
+        SortValidation.ValidateWorkspace(vals, ref work, ref workv, ref workw);
+        SortValidation.ValidateWorkspace(wals, ref work, ref workv, ref workw);
+
         TimSort<K, V, W>.Sort(
             keys, vals, wals,
             ref work,
