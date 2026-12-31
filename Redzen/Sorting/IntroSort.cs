@@ -30,14 +30,16 @@ public static class IntroSort
     /// <typeparam name="V">Value item type.</typeparam>
     /// <typeparam name="W">Value item type, for the second values array.</typeparam>
     /// <param name="keys">The key values to sort.</param>
-    /// <param name="values">The secondary values span..</param>
+    /// <param name="values">The secondary values span.</param>
     /// <param name="values2">The tertiary values span.</param>
+    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
     public static void Sort<K,V,W>(
         Span<K> keys,
         Span<V> values,
         Span<W> values2)
         where K : IComparable<K>
     {
+        SortValidation.ValidateInputs(keys, values, values2);
         if(keys.Length > 1)
         {
             IntroSort<K,V,W>.IntroSortInner(

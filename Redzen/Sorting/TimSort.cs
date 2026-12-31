@@ -50,15 +50,13 @@ public static class TimSort
     /// The elements of <paramref name="vals"/> are re-ordered in parallel with the keys, such that each key-value
     /// pair is maintained.
     /// </remarks>
+    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
     public static void Sort<K,V>(Span<K> keys, Span<V> vals)
         where K : IComparable<K>
     {
         K[]? work = null;
         V[]? workv = null;
-        TimSort<K,V>.Sort(
-            keys, vals,
-            ref work,
-            ref workv);
+        Sort(keys, vals, ref work, ref workv);
     }
 
     /// <summary>
@@ -74,6 +72,7 @@ public static class TimSort
     /// Pass two nulls or two reusable arrays of the same length.
     /// When a merge needs more workspace, the reference parameters return the larger arrays for reuse.
     /// </remarks>
+    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
     public static void Sort<K,V>(
         Span<K> keys,
         Span<V> vals,
@@ -81,6 +80,7 @@ public static class TimSort
         ref V[]? workv)
         where K : IComparable<K>
     {
+        SortValidation.ValidateInputs(keys, vals);
         TimSort<K, V>.Sort(
             keys, vals,
             ref work,
@@ -101,6 +101,7 @@ public static class TimSort
     /// The elements of <paramref name="vals"/> and <paramref name="wals"/> are re-ordered in parallel with the
     /// keys, such that each key-value-value tuple is maintained.
     /// </remarks>
+    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
     public static void Sort<K, V, W>(
         Span<K> keys,
         Span<V> vals,
@@ -110,11 +111,7 @@ public static class TimSort
         K[]? work = null;
         V[]? workv = null;
         W[]? workw = null;
-        TimSort<K,V,W>.Sort(
-            keys, vals, wals,
-            ref work,
-            ref workv,
-            ref workw);
+        Sort(keys, vals, wals, ref work, ref workv, ref workw);
     }
 
     /// <summary>
@@ -133,6 +130,7 @@ public static class TimSort
     /// Pass three nulls or three reusable arrays of the same length.
     /// When a merge needs more workspace, the reference parameters return the larger arrays for reuse.
     /// </remarks>
+    /// <exception cref="ArgumentException">The input spans differ in length or overlap.</exception>
     public static void Sort<K, V, W>(
         Span<K> keys,
         Span<V> vals,
@@ -142,6 +140,7 @@ public static class TimSort
         ref W[]? workw)
         where K : IComparable<K>
     {
+        SortValidation.ValidateInputs(keys, vals, wals);
         TimSort<K, V, W>.Sort(
             keys, vals, wals,
             ref work,
