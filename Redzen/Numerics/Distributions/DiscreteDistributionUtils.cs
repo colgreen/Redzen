@@ -1,4 +1,5 @@
 ﻿using System.Numerics;
+using Redzen.Buffers;
 using Redzen.Random;
 
 namespace Redzen.Numerics.Distributions;
@@ -44,8 +45,8 @@ public static class DiscreteDistributionUtils
     /// Take multiple samples from a set of possible outcomes with equal probability (i.e., a uniform discrete distribution)
     /// without replacement, (i.e., any given value will only occur once at most in the set of samples).
     /// </summary>
-    /// <param name="numberOfOutcomes">The number of possible outcomes per sample.</param>
-    /// <param name="numberOfSamples">The number of samples to take.</param>
+    /// <param name="numberOfOutcomes">The non-negative population size, at most <see cref="Array.MaxLength"/> for a non-empty sample.</param>
+    /// <param name="numberOfSamples">The number of samples to take, between zero and the population size inclusive.</param>
     /// <param name="rng">Random source.</param>
     /// <returns>A new integer array containing the samples.</returns>
     public static int[] SampleUniformWithoutReplacement(
@@ -53,8 +54,11 @@ public static class DiscreteDistributionUtils
         int numberOfSamples,
         IRandomSource rng)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(numberOfSamples);
+        ValidateCounts(numberOfOutcomes, numberOfSamples);
+
         int[] sampleArr = new int[numberOfSamples];
-        SampleUniformWithoutReplacement(numberOfOutcomes, sampleArr, rng);
+        SampleWithoutReplacement(numberOfOutcomes, sampleArr, rng);
         return sampleArr;
     }
 
@@ -62,19 +66,40 @@ public static class DiscreteDistributionUtils
     /// Take multiple samples from a set of possible outcomes with equal probability, i.e. a uniform discrete distribution,
     /// without replacement, i.e. any given value will only occur once at most in the set of samples.
     /// </summary>
-    /// <param name="numberOfOutcomes">The number of possible outcomes per sample.</param>
-    /// <param name="sampleSpan">A span to fill with samples.</param>
+    /// <param name="numberOfOutcomes">The non-negative population size, at most <see cref="Array.MaxLength"/> for a non-empty sample.</param>
+    /// <param name="sampleSpan">A span to fill with samples, no longer than the population size.</param>
     /// <param name="rng">Random source.</param>
     public static void SampleUniformWithoutReplacement(
         int numberOfOutcomes,
         Span<int> sampleSpan,
         IRandomSource rng)
     {
-        if(sampleSpan.Length > numberOfOutcomes)
-            throw new ArgumentException("sampleArr length must be less then or equal to numberOfOutcomes.");
+        ValidateCounts(numberOfOutcomes, sampleSpan.Length);
+        SampleWithoutReplacement(numberOfOutcomes, sampleSpan, rng);
+    }
 
-        // Create a temp span containing all possible choices from 0 to numberOfOutcomes-1.
-        Span<int> tmpSpan = stackalloc int[numberOfOutcomes];
+    private static void ValidateCounts(int numberOfOutcomes, int numberOfSamples)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(numberOfOutcomes);
+        if(numberOfSamples > numberOfOutcomes)
+            throw new ArgumentException("The sample size cannot exceed the number of outcomes.");
+
+        if(numberOfSamples > 0)
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(numberOfOutcomes, Array.MaxLength);
+    }
+
+    private static void SampleWithoutReplacement(
+        int numberOfOutcomes,
+        Span<int> sampleSpan,
+        IRandomSource rng)
+    {
+        if(sampleSpan.IsEmpty)
+            return;
+
+        // Bound the stack buffer to 1 KiB. Every pooled position is initialised below.
+        const int stackLimit = 256;
+        using var rental = numberOfOutcomes > stackLimit ? new RentedArray<int>(numberOfOutcomes) : default;
+        Span<int> tmpSpan = numberOfOutcomes <= stackLimit ? stackalloc int[numberOfOutcomes] : rental.AsSpan();
         for(int i = 0; i < numberOfOutcomes; i++)
             tmpSpan[i] = i;
 

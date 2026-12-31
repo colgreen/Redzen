@@ -61,7 +61,7 @@ The review reproduced this for both types, including `out`. After a scalar draw 
 
 Two edge policies affect callers. The sign-bit check rejects `[-0.0,1.0]` with `ArgumentException`. For double weights `[1,0,1e-7]`, `RemoveOutcome(0)` produced `[0.5,0.5]`, making a zero-weight label selectable. This follows the near-zero rule after re-normalisation. Decide how to treat signed zero and whether the rule should also apply after removal.
 
-[DiscreteDistributionSampler](../Redzen/Numerics/Distributions/DiscreteDistributionSampler.cs) binds a distribution to a source. [DiscreteDistributionUtils](../Redzen/Numerics/Distributions/DiscreteDistributionUtils.cs) also offers Bernoulli trials and a partial Fisher–Yates shuffle without replacement. The latter allocates one stack integer per possible outcome even for a small sample. The [tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionUtilsTests.cs) exercise five and 1,000 choices. No large-population limit is documented.
+[DiscreteDistributionSampler](../Redzen/Numerics/Distributions/DiscreteDistributionSampler.cs) binds a distribution to a source. [DiscreteDistributionUtils](../Redzen/Numerics/Distributions/DiscreteDistributionUtils.cs) also offers Bernoulli trials and a partial Fisher–Yates shuffle without replacement. See [stack usage](#stack-usage-tied-to-caller-input) and [tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionUtilsTests.cs) for both sampling overloads.
 
 ### Finite weights can produce invalid distributions
 
@@ -79,4 +79,6 @@ For the last two checks, supply `i << 53` as the next word for each `ulong i` fr
 
 ### Stack usage tied to caller input
 
-By inspection, choosing one item from one million with `SampleUniformWithoutReplacement` requests 4,000,000 stack bytes. [DefaultRandomSeedSource](../Redzen/Random/DefaultRandomSeedSource.cs) requests eight stack bytes per rounded concurrency slot, including 1 MiB for a requested 65,537 slots. Its size shift can also overflow. Stack limits vary, and exhaustion can end the process. No stack overflow was induced. Bound the stack allocation and validate sizes before using another storage path for large requests.
+Choosing one item from a million previously requested 4 MB on the stack. Batch 4 caps `SampleUniformWithoutReplacement` at 256 stack integers. Larger populations use a single [rental](collections-and-structures.md#rented-arrays-and-random-enumeration) with the same shuffle and draw order. Empty samples skip storage and draws. Check counts before allocation. Non-empty samples still require space proportional to the population, up to `Array.MaxLength`. Tests include 256, 257 and one million choices.
+
+[DefaultRandomSeedSource](../Redzen/Random/DefaultRandomSeedSource.cs) requests eight stack bytes per rounded concurrency slot, including 1 MiB for a requested 65,537 slots. Its size shift can also overflow. Stack limits vary, and exhaustion can end the process. No stack overflow was induced. Bound the stack allocation and validate sizes before using another storage path for large requests.
