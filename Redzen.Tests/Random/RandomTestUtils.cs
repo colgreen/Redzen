@@ -16,7 +16,7 @@ internal static class RandomTestUtils
     }
 
     public static void UniformDistributionTest(
-        double[] sampleArr, double minValue, double maxValue)
+        double[] sampleArr, double minValue, double maxValue, bool includeMax = false)
     {
         Array.Sort(sampleArr);
         RunningStatistics runningStats = new(sampleArr);
@@ -41,7 +41,11 @@ internal static class RandomTestUtils
         }
 
         // Test that no samples are outside the defined range.
-        sampleArr.Should().OnlyContain(x => x>=minValue && x < maxValue);
+        sampleArr[0].Should().BeGreaterThanOrEqualTo(minValue);
+        if(includeMax)
+            sampleArr[^1].Should().BeLessThanOrEqualTo(maxValue);
+        else
+            sampleArr[^1].Should().BeLessThan(maxValue);
     }
 
     public static void UniformDistributionTest(byte[] sampleArr)

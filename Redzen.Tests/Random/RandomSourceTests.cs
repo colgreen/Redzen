@@ -111,7 +111,8 @@ public abstract class RandomSourceTests
         const int sampleCount = 10_000_000;
         var rng = CreateRandomSource();
         double[] sampleArr = CreateSampleArray(sampleCount, () => rng.NextULong());
-        UniformDistributionTest(sampleArr, 0.0, ulong.MaxValue + 1.0);
+        // Conversion to double can round the largest integers up to 2^64.
+        UniformDistributionTest(sampleArr, 0.0, ulong.MaxValue + 1.0, includeMax: true);
     }
 
     [Fact]
@@ -129,7 +130,7 @@ public abstract class RandomSourceTests
         const int sampleCount = 10_000_000;
         var rng = CreateRandomSource();
         double[] sampleArr = CreateSampleArray(sampleCount, () => rng.NextDoubleHighRes());
-        UniformDistributionTest(sampleArr, 0.0, 1.0);
+        UniformDistributionTest(sampleArr, 0.0, 1.0, includeMax: true);
     }
 
     [Fact]
@@ -145,7 +146,7 @@ public abstract class RandomSourceTests
             sampleArr[i].Should().NotBe(0.0);
         }
 
-        UniformDistributionTest(sampleArr, 0.0, 1.0);
+        UniformDistributionTest(sampleArr, 0.0, 1.0, includeMax: true);
     }
 
     [Fact]

@@ -131,8 +131,7 @@ public interface IRandomSource
     double NextDoubleNonZero();
 
     /// <summary>
-    /// Returns a random <see cref="double"/> sampled from the uniform distribution with interval [0, 1),
-    /// i.e., inclusive of 0.0 and exclusive of 1.0, and using an alternative high-resolution sampling method.
+    /// Returns a high-resolution uniform sample in [0, 1]. Rounding can produce either endpoint.
     /// </summary>
     /// <returns>A new random sample, of type <see cref="double"/>.</returns>
     /// <remarks>

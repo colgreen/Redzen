@@ -105,7 +105,7 @@ public class RandomSourceBaseTests
     public void NextInt_MinVal()
     {
         var rng = new ConstantRandomSource(0UL);
-        int x = rng.Next();
+        int x = rng.NextInt();
         x.Should().Be(0);
     }
 
@@ -198,6 +198,17 @@ public class RandomSourceBaseTests
     }
 
     [Fact]
+    public void HalfEndpoints()
+    {
+        var min = new ConstantRandomSource(0);
+        var max = new ConstantRandomSource(ulong.MaxValue);
+        Assert.Equal(Half.Zero, min.NextHalf());
+        Assert.Equal(Half.BitDecrement(Half.One), max.NextHalf());
+        Assert.Equal((Half)(1f / 2048), min.NextHalfNonZero());
+        Assert.Equal(Half.One, max.NextHalfNonZero());
+    }
+
+    [Fact]
     public void NextFloatNonZero_Min()
     {
         var rng = new ConstantRandomSource(0UL);
@@ -227,6 +238,34 @@ public class RandomSourceBaseTests
         var rng = new ConstantRandomSource(ulong.MaxValue);
         double x = rng.NextDoubleNonZero();
         x.Should().Be(1.0);
+    }
+
+    [Theory]
+    [InlineData(15, 12, -1012)]
+    [InlineData(15, 2, -1022)]
+    [InlineData(15, 1, -1023)]
+    [InlineData(16, 63, -1025)]
+    [InlineData(16, 14, -1074)]
+    [InlineData(16, 13, -1074)] // The sticky bit rounds the half-unit up.
+    [InlineData(16, 12, -1076)]
+    public void NextDoubleHighRes_LeadingZeroWords(int zeroWords, int bit, int expectedExponent)
+    {
+        var rng = new ScriptedSource(zeroWords, 1UL << bit);
+        Assert.Equal(Math.ScaleB(1d, expectedExponent), rng.NextDoubleHighRes());
+    }
+
+    [Fact]
+    public void NextDoubleHighRes_RoundsSubnormalOnce()
+    {
+        // Two units and a half at 2^-1074. The sticky bit breaks the tie upwards.
+        var rng = new ScriptedSource(16, 5UL << 13);
+        Assert.Equal(3 * double.Epsilon, rng.NextDoubleHighRes());
+    }
+
+    private sealed class ScriptedSource(int zeroWords, ulong word) : RandomSourceBase
+    {
+        protected override ulong NextULongInner() => zeroWords-- == 0 ? word : 0;
+        public override void NextBytes(Span<byte> span) => throw new NotSupportedException();
     }
 
     [Fact]
