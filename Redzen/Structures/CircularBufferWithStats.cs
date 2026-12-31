@@ -1,26 +1,19 @@
 // This file is part of the Redzen code library; Copyright Colin D. Green.
 // See LICENSE.txt for details.
 using System.Numerics;
+using Redzen.Numerics;
 
 namespace Redzen.Structures;
 
 /// <summary>
-/// A circular buffer of double precision floating point values.
-///
-/// A circular buffer must be assigned a capacity at construction time.
-///
-/// Values can be enqueued indefinitely, but when the buffer's capacity is reached the oldest values
-/// in it are overwritten, thus the buffer is best thought of as a circular array or buffer.
-///
-/// In addition to normal circular buffer behaviour, this class has a 'sum' variable that
-/// maintains the sum of all values currently in the buffer. Therefore when the buffer
-/// reaches capacity and new values overwrite old ones, the sum is reduced by the value being
-/// overwritten and increased by the new value. This allows us to cheaply (in computational terms)
-/// maintain a sum and mean for all values in the buffer.
-///
-/// Note that this class isn't made generic because of the lack of operator constraints required
-/// to maintain the sum over current buffer items.
+/// A fixed-capacity circular buffer of floating-point values with a running sum and mean.
+/// Enqueuing into a full buffer overwrites the oldest value.
 /// </summary>
+/// <remarks>
+/// Uses a compensated double sum to limit rounding error. The sum is recomputed when
+/// the head wraps or a removal involves a non-finite value or a previously overflowing sum.
+/// Both statistics are zero when empty.
+/// </remarks>
 /// <typeparam name="T">Buffer item numeric type.</typeparam>
 public sealed class CircularBufferWithStats<T>
     where T : struct, IBinaryFloatingPointIeee754<T>
@@ -43,7 +36,7 @@ public sealed class CircularBufferWithStats<T>
     /// <summary>
     /// The sum of all current values in the buffer.
     /// </summary>
-    T _sum;
+    CompensatedSum _sum;
 
     /// <summary>
     /// Constructs a circular buffer with the specified capacity.
@@ -78,9 +71,9 @@ public sealed class CircularBufferWithStats<T>
     }
 
     /// <summary>
-    /// Gets the sum of all values on in the buffer.
+    /// Gets the sum of all values in the buffer.
     /// </summary>
-    public T Sum => _sum;
+    public T Sum => T.CreateChecked(_sum.Value);
 
     /// <summary>
     /// Gets the arithmetic mean of all values in the buffer.
@@ -92,7 +85,7 @@ public sealed class CircularBufferWithStats<T>
             if(_headIdx == -1)
                 return T.Zero;
 
-            return _sum / T.CreateChecked(Length);
+            return T.CreateChecked(_sum.Mean(Length));
         }
     }
 
@@ -102,7 +95,7 @@ public sealed class CircularBufferWithStats<T>
     public void Clear()
     {
         _headIdx = _tailIdx = -1;
-        _sum = T.Zero;
+        _sum = default;
     }
 
     /// <summary>
@@ -119,7 +112,7 @@ public sealed class CircularBufferWithStats<T>
             // buffer is currently empty.
             _headIdx = _tailIdx = 0;
             _buff[0] = val;
-            _sum = val;
+            _sum.Add(double.CreateChecked(val));
             return;
         }
 
@@ -130,10 +123,15 @@ public sealed class CircularBufferWithStats<T>
             _headIdx = 0;
         }
 
+        bool recalculate = _headIdx == 0;
         if(_headIdx == _tailIdx)
         {
             // Buffer overflow. Increment tailIdx.
-            _sum -= _buff[_headIdx];
+            T removed = _buff[_headIdx];
+            recalculate |= _sum.IsScaled || !T.IsFinite(removed);
+            if(!recalculate)
+                _sum.Add(-double.CreateChecked(removed));
+
             if(++_tailIdx == _buff.Length)
             {
                 // Wrap around.
@@ -143,25 +141,10 @@ public sealed class CircularBufferWithStats<T>
 
         _buff[_headIdx] = val;
 
-        // If the buffer head has just wrapped around, then we elect to use this as a convenient time/event for
-        // recalculating the sum based on the current set of items in the buffer. This period recalc avoids any
-        // potential accumulated drift in the _sum variable over time as items are added and removed from the
-        // buffer, i.e. due to the inherent inexactness of floating point arithmetic.
-        if(_headIdx != 0)
-        {
-            // Maintain the running sum.
-            _sum += val;
-        }
+        if(recalculate)
+            RecalculateSum();
         else
-        {
-            // Wrap-around event; recalc the sum based on current buffer items.
-            _sum = val;
-
-            for(int i = _tailIdx; i < _buff.Length; i++)
-                _sum += _buff[i];
-        }
-
-        return;
+            _sum.Add(double.CreateChecked(val));
     }
 
     /// <summary>
@@ -175,7 +158,6 @@ public sealed class CircularBufferWithStats<T>
         if(_headIdx == -1) throw new InvalidOperationException("buffer is empty.");
 
         T d = _buff[_tailIdx];
-        _sum -= d;
 
         if(_tailIdx == _headIdx)
         {
@@ -183,7 +165,7 @@ public sealed class CircularBufferWithStats<T>
             _headIdx = _tailIdx = -1;
 
             // Reset sum, as rounding errors may cause its value to drift.
-            _sum = T.Zero;
+            _sum = default;
             return d;
         }
 
@@ -193,6 +175,7 @@ public sealed class CircularBufferWithStats<T>
             _tailIdx = 0;
         }
 
+        RemoveFromSum(d);
         return d;
     }
 
@@ -207,7 +190,6 @@ public sealed class CircularBufferWithStats<T>
         if(_headIdx == -1) throw new InvalidOperationException("buffer is empty.");
 
         T d = _buff[_headIdx];
-        _sum -= d;
 
         if(_tailIdx == _headIdx)
         {
@@ -216,7 +198,7 @@ public sealed class CircularBufferWithStats<T>
             _headIdx = _tailIdx = -1;
 
             // Reset sum, as rounding errors may cause its value to drift.
-            _sum = T.Zero;
+            _sum = default;
             return d;
         }
 
@@ -226,6 +208,30 @@ public sealed class CircularBufferWithStats<T>
             _headIdx = _buff.Length - 1;
         }
 
+        RemoveFromSum(d);
         return d;
+    }
+
+    private void RemoveFromSum(T removed)
+    {
+        if(_headIdx == _tailIdx || _sum.IsScaled || !T.IsFinite(removed))
+            RecalculateSum();
+        else
+            _sum.Add(-double.CreateChecked(removed));
+    }
+
+    private void RecalculateSum()
+    {
+        _sum = default;
+        int idx = _tailIdx;
+        while(true)
+        {
+            _sum.Add(double.CreateChecked(_buff[idx]));
+            if(idx == _headIdx)
+                return;
+
+            if(++idx == _buff.Length)
+                idx = 0;
+        }
     }
 }
