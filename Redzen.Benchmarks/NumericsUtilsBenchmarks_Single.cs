@@ -24,7 +24,7 @@ public class NumericsUtilsBenchmarks_Single
 
         for(int i=0; i < span.Length; i++)
         {
-            NumericsUtils.StochasticRound<double>(span[i], _rng);
+            NumericsUtils.StochasticRound<float>(span[i], _rng);
         }
     }
 }
