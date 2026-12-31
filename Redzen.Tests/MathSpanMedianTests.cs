@@ -6,6 +6,40 @@ namespace Redzen;
 public class MathSpanMedianTests
 {
     [Fact]
+    public void FloatingPointMediansAvoidOverflowAndUnderflow()
+    {
+        CheckFloatingPoint<Half>();
+        CheckFloatingPoint<float>();
+        CheckFloatingPoint<double>();
+    }
+
+    private static void CheckFloatingPoint<T>()
+        where T : struct, IBinaryFloatingPointIeee754<T>, IMinMaxValue<T>
+    {
+        T half = T.CreateChecked(0.5);
+        Assert.Equal(T.MaxValue, MathSpan.MedianOfSorted<T>([T.MaxValue, T.MaxValue]));
+        Assert.Equal(T.MinValue, MathSpan.MedianOfSorted<T>([T.MinValue, T.MinValue]));
+        T smaller = T.MaxValue * half;
+        Assert.Equal(smaller + (smaller * half), MathSpan.MedianOfSorted<T>([smaller, T.MaxValue]));
+        Assert.Equal(T.Zero, MathSpan.MedianOfSorted<T>([T.MaxValue, T.MinValue]));
+        Assert.Equal(T.Epsilon, MathSpan.MedianOfSorted<T>([T.Epsilon, T.Epsilon]));
+        Assert.Equal(T.PositiveInfinity, MathSpan.MedianOfSorted<T>([T.MaxValue, T.PositiveInfinity]));
+        Assert.True(T.IsNaN(MathSpan.MedianOfSorted<T>([T.NegativeInfinity, T.PositiveInfinity])));
+    }
+
+    [Fact]
+    public void DecimalMediansAvoidIntermediateOverflow()
+    {
+        decimal max = decimal.MaxValue;
+        Assert.Equal(max, MathSpan.MedianOfSorted<decimal>([max, max]));
+        Assert.Equal(-max, MathSpan.MedianOfSorted<decimal>([-max, -max]));
+        Assert.Equal(max - 1, MathSpan.MedianOfSorted<decimal>([max, max - 2]));
+        Assert.Equal(0, MathSpan.MedianOfSorted<decimal>([-max, max]));
+        Assert.Equal(0.0000000000000000000000000002m, MathSpan.MedianOfSorted<decimal>(
+            [0.0000000000000000000000000001m, 0.0000000000000000000000000002m]));
+    }
+
+    [Fact]
     public void IntegerMediansAvoidIntermediateOverflow()
     {
         Assert.Equal(int.MaxValue, MathSpan.MedianOfSortedIntegers<int>([int.MaxValue, int.MaxValue]));

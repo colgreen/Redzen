@@ -49,6 +49,8 @@ The original [MathSpan](../Redzen/MathSpan.cs) median tests used small central v
 
 **Integer medians.** Batch 6 adds the two middle values in Int128 for inputs up to 64 bits. For wider inputs it uses BigInteger and retains a rounding bit. Converting the integral part before adding a half lost an extra unit of precision for [2⁵³,2⁵³+3]. Cancellation occurs before conversion to double. [Tests](../Redzen.Tests/MathSpanMedianTests.cs) include the signed long extremes (−0.5), narrow integers, signed and unsigned 128-bit values and cancelling BigInteger values. A .NET 8 check compared 60,000 long pairs around 2⁵¹ through 2⁶² against the widened sum divided by two. Midpoints now agree throughout.
 
+**Floating-point medians.** Add first to retain tiny values, then halve. For overflowing finite binary pairs, halve the terms before adding. For large decimals of the same sign, add half the difference to the first term to avoid an exception. Tests cover both signs, subnormals, infinities and decimal rounding.
+
 For reductions, decide which intermediate overflow and rounding guarantees to make. `Mean` and `MeanSquaredDelta` accumulate and convert the length in `T`. Even two zero-filled byte spans of length 256 throw during length conversion in the latter.
 
 **Open NaN rule.** With doubles `[0,-42,2,3,4,NaN,6,7]`, `Min` and the minimum from `MinMax` were 0 with 128- or 256-bit vectors and −42 with `DOTNET_EnableHWIntrinsic=0`. A NaN in a later vector can discard a finite extreme in the same lane. Decide whether to ignore or propagate NaNs consistently, including `Max`. For comparison, finite integer-valued doubles at lengths 1–129 matched scalar calculations for extrema, sums, squares, squared deltas, clipping and multiplication in all three runs.

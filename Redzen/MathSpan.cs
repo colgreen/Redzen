@@ -323,7 +323,25 @@ public static class MathSpan
             // There are an even number of values. The values are already sorted so we
             // simply take the mean of the two central values.
             int idx = s.Length >> 1;
-            return (s[idx - 1] + s[idx]) * T.CreateChecked(0.5);
+            T left = s[idx - 1];
+            T right = s[idx];
+            T half = T.CreateChecked(0.5);
+
+            // Decimal throws on overflow. For large values of the same sign,
+            // the difference fits even when the sum does not.
+            if(typeof(T) == typeof(decimal) && T.IsNegative(left) == T.IsNegative(right))
+            {
+                T limit = T.CreateChecked(decimal.MaxValue / 2);
+                if(T.Abs(left) >= limit || T.Abs(right) >= limit)
+                    return left + ((right - left) * half);
+            }
+
+            // Add first to preserve subnormals. Only halve the terms separately
+            // if adding two finite values overflowed.
+            T sum = left + right;
+            return T.IsInfinity(sum) && T.IsFinite(left) && T.IsFinite(right)
+                ? (left * half) + (right * half)
+                : sum * half;
         }
 
         // Odd number of values. Return the middle value.
