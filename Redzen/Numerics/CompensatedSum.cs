@@ -20,14 +20,22 @@ internal struct CompensatedSum
 
     public readonly double Mean(int count)
     {
-        double mean = (_sum + _correction) / count;
+        double total = _sum + _correction;
+        double mean = total / count;
         if(_correction != 0 && double.IsFinite(_sum))
         {
-            // Recover the division remainder before rounding away the correction.
-            if(double.IsFinite(mean))
-                mean += (Math.FusedMultiplyAdd(-mean, count, _sum) + _correction) / count;
+            if(double.IsFinite(total))
+            {
+                // Only the part still missing from total can affect the division.
+                // Using the original correction here can round an exact sum twice.
+                double residual = AdditionError(_sum, _correction, total);
+                if(residual != 0)
+                    mean += (Math.FusedMultiplyAdd(-mean, count, total) + residual) / count;
+            }
             else
+            {
                 mean = (_sum / count) + (_correction / count);
+            }
         }
 
         return IsScaled ? mean * Scale : mean;
@@ -57,9 +65,12 @@ internal struct CompensatedSum
             next = _sum + value;
         }
 
-        _correction += Math.Abs(_sum) >= Math.Abs(value)
-            ? (_sum - next) + value
-            : (value - next) + _sum;
+        _correction += AdditionError(_sum, value, next);
         _sum = next;
+    }
+
+    private static double AdditionError(double a, double b, double sum)
+    {
+        return Math.Abs(a) >= Math.Abs(b) ? (a - sum) + b : (b - sum) + a;
     }
 }

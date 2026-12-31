@@ -57,6 +57,18 @@ public class CircularBufferWithStatsTests
     }
 
     [Fact]
+    public void DivideAnExactlyRecoveredSumOnce()
+    {
+        double[] values = [63, double.MaxValue, double.MinValue, 157, 0, 0, 0];
+        var buffer = new CircularBufferWithStats<double>(values.Length);
+        foreach(double value in values)
+            buffer.Enqueue(value);
+
+        Assert.Equal(220d, buffer.Sum);
+        Assert.Equal(220d / 7, buffer.Mean);
+    }
+
+    [Fact]
     public void MeanIsRepresentableWhenSumOverflows()
     {
         var buffer = new CircularBufferWithStats<double>(3);
