@@ -324,7 +324,7 @@ public sealed class LightweightList<T> : IEnumerable<T>
 
         // Note. the cast to uint is a trick to allow checking of both the high and low bounds of index
         // with a single comparison.
-        if((uint)count >= (uint)items.Length) throw new ArgumentOutOfRangeException(nameof(count));
+        if((uint)count > (uint)items.Length) throw new ArgumentOutOfRangeException(nameof(count));
 
         _items = items;
         _size = count;

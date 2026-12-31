@@ -373,6 +373,33 @@ public class LightweightListTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void ExplicitCountCanFillTheBackingArray(int length)
+    {
+        var items = new int[length];
+        var list = new LightweightList<int>();
+        list.SetInternalArray(items, length);
+        Assert.Equal(length, list.Count);
+        Assert.Same(items, list.GetInternalArray());
+        Assert.Equal(length, list.AsSpan().Length);
+        list.Add(3);
+        Assert.Equal(3, list[length]);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void InvalidCountLeavesStorageIntact(int count)
+    {
+        var list = new LightweightList<int> { 42 };
+        int[] original = list.GetInternalArray();
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(count), () => list.SetInternalArray([1, 2], count));
+        Assert.Same(original, list.GetInternalArray());
+        Assert.Equal([42], list);
+    }
+
     [Fact]
     public void SetInternalArray_WithCount()
     {
