@@ -139,6 +139,7 @@ public sealed class HistogramData : IDisposable
             // For extra safety, get a span of the correct length, as the rented array will usually be longer than
             // the required length.
             var frequencySpan = frequencyArr.AsSpan(0, binCount);
+            frequencySpan.Clear();
 
             double incr = range / binCount;
 

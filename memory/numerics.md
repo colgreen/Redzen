@@ -6,15 +6,15 @@
 
 Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a frequency. The builder returns a temporary integer array to the pool in `finally`. The result retains a separate rented bin array. Its `GetBinSpan()` covers only `BinCount` entries. Dispose the result once the span is no longer in use. Commit `0ca782f` records the allocation rationale for pooling.
 
-**Open findings from .NET 8 checks**
+**.NET 8 checks before batch 3**
 
 | Check | Observed result | Why it matters |
 | --- | --- | --- |
-| Rent two integers from `ArrayPool<int>.Shared`, set the first two to 7 and 11, return without clearing, then immediately build two bins from `[0.0, 1.0]` on the same thread. | Frequencies were 8 and 12 for two observations. | The builder increments rented counters without initialising them. Pool reuse varies, so a fresh array can hide the error. Frequencies should total the number of samples. |
+| Rent two integers from `ArrayPool<int>.Shared`, set the first two to 7 and 11, return without clearing, then immediately build two bins from `[0.0, 1.0]` on the same thread. | Frequencies were 8 and 12 for two observations. | The builder incremented rented counters without initialising them. Pool reuse varies, so a fresh array can hide the error. Frequencies should total the number of samples. |
 | On that histogram, call `LookupBinIndex(1.0)`. | Returned 2 for a span of length 2. | Construction moves an index of `binCount` back into the last bin. Lookup accepts `Max` but omits that adjustment. |
 | Build from `[4.0, 4.0]` with two requested bins, then look up 4. | One bin, lookup returned `int.MinValue` in this run. | Lookup divides zero by the zero increment. The particular conversion result should not be relied upon. |
 
-[HistogramDataTests](../Redzen.Tests/Numerics/HistogramDataTests.cs) checks approximate bounds and a lower limit on each frequency for 10,000 seeded samples. Excess counts can pass those checks. It does not assert the total or call lookup. The in-range lookup rule for a constant series needs to be made explicit. No correction is recorded as agreed.
+**Batch 3.** Clear the active part of the rented counters before counting. [HistogramDataTests](../Redzen.Tests/Numerics/HistogramDataTests.cs) seeds two counters with 7 and 11 and checks three successive builds. It also checks the exact total on the original 10,000 seeded samples. Before the fix this reported 10,023 in the same process as the smaller regression. Both pass after clearing. Boundary and lifetime fixes are tracked below.
 
 ### Bin boundaries and lifetime
 

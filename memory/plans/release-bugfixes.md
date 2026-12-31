@@ -4,13 +4,13 @@
 
 ## Batches
 
-**Next — batch 3.** The owner agreed to [replace files only after successful initialisation](../io.md#file-creation-and-replacement) and to commit each tested fix separately.
+**In progress — batch 3.** Commit each tested fix separately. The owner delegated compatible fixes, asked for seeded changes to be flagged and wants to decide any breaking changes before implementation.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
 | 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Done · 592 passed, 1 skipped |
 | 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Done · 622 passed, 1 skipped |
-| 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Next |
+| 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Counts fixed |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Planned |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Planned |
 | 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | Planned |

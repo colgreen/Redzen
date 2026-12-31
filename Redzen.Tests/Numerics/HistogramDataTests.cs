@@ -7,6 +7,24 @@ namespace Redzen.Numerics;
 public class HistogramDataTests
 {
     [Fact]
+    public void EachBuildStartsWithEmptyCounters()
+    {
+        double[] values = [0, 0.25, 0.5, 0.75, 1];
+        int[] counters = System.Buffers.ArrayPool<int>.Shared.Rent(2);
+        counters[0] = 7;
+        counters[1] = 11;
+        System.Buffers.ArrayPool<int>.Shared.Return(counters);
+
+        for(int i=0; i < 3; i++)
+        {
+            using var data = HistogramData.BuildHistogramData(values, 2);
+            Span<HistogramBin> bins = data.GetBinSpan();
+            Assert.Equal(2, bins[0].Frequency);
+            Assert.Equal(3, bins[1].Frequency);
+        }
+    }
+
+    [Fact]
     public void BuildHistogramData()
     {
         IRandomSource rng = RandomDefaults.CreateRandomSource(0);
@@ -17,10 +35,11 @@ public class HistogramDataTests
             vals[i] = 1000.0 + (rng.NextDouble() * 2.0) - 1.0;
 
         // Construct a histogram on the array of values.
-        HistogramData hd = HistogramData.BuildHistogramData(vals, 8);
+        using HistogramData hd = HistogramData.BuildHistogramData(vals, 8);
         Span<HistogramBin> binSpan = hd.GetBinSpan();
 
         // We expect samples to be approximately evenly distributed over the histogram bins.
+        Assert.Equal(iters, binSpan.ToArray().Sum(bin => bin.Frequency));
         for(int i = 0; i < binSpan.Length; i++)
             binSpan[i].Frequency.Should().BeGreaterThan((int)Math.Ceiling((iters / 8) * 0.8));
 
