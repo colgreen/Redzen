@@ -269,13 +269,16 @@ public static class MathSpan
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="a">Span a.</param>
     /// <param name="b">Span b.</param>
-    /// <returns>The mean squared difference.</returns>
+    /// <returns>The mean squared difference, or zero if both spans are empty.</returns>
     /// <exception cref="ArgumentException">The spans have different lengths.</exception>
     public static T MeanSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
         where T : struct, INumber<T>
     {
         if(a.Length != b.Length)
             throw new ArgumentException("Array lengths are not equal.");
+
+        if(a.IsEmpty)
+            return T.Zero;
 
         if(typeof(T) == typeof(Half) || typeof(T) == typeof(float))
         {

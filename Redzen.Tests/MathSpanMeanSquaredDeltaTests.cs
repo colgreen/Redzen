@@ -5,6 +5,17 @@ namespace Redzen;
 public class MathSpanMeanSquaredDeltaTests
 {
     [Fact]
+    public void EmptySpansHaveZeroMeanSquaredDifference()
+    {
+        Assert.Equal(Half.Zero, MathSpan.MeanSquaredDelta<Half>([], []));
+        Assert.Equal(0f, MathSpan.MeanSquaredDelta<float>([], []));
+        Assert.Equal(0d, MathSpan.MeanSquaredDelta<double>([], []));
+        Assert.Equal(0m, MathSpan.MeanSquaredDelta<decimal>([], []));
+        Assert.Equal(0, MathSpan.MeanSquaredDelta<int>([], []));
+        Assert.Equal(0u, MathSpan.MeanSquaredDelta<uint>([], []));
+    }
+
+    [Fact]
     public void LargeHalfPopulation()
     {
         Half[] a = new Half[65_536];
