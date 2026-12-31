@@ -10,7 +10,7 @@ A span still points to its original storage if the list resizes. Reacquire it af
 
 **Owner decision · 31 December 2026.** Both setters now reject covariant reference arrays with `ArgumentException` before changing the list. Previously a `string[]` backing a `LightweightList<object>` allowed reads but `AsSpan()` failed. `Add(2)` increased the count before throwing. With ["a","b","c"] and count 2, `Insert(0, 3)` left ["a","a"] live. Early rejection preserves the supplied storage and avoids a type check on every insertion.
 
-On a one-item list, `AsSpan(1, 1)` and `RemoveRange(1, 1)` threw `AggregateException` for an invalid range. Review exception compatibility before standardising these checks.
+**Owner decision · 31 December 2026.** On a one-item list, `AsSpan(1, 1)` and `RemoveRange(1, 1)` now throw `ArgumentException` for the combined range. Callers catching the previous `AggregateException` need to adapt. Negative arguments still give `ArgumentOutOfRangeException`. An empty two-argument range at the end remains valid. The single-argument `AsSpan(0)` on an empty list still throws, as tested.
 
 [SearchUtils.BinarySearch](../Redzen/SearchUtils.cs) on a subrange returns the complement of the end of the **range** for a high miss. Searching `[1,2,3,4]` at index 1, length 1 for 10 returned `~2`. Its XML describes `~list.Count`. Invalid ranges lack consistent validation, for example length −1 at index 1 returned `~1`. Preserve the distinction between whole-list and subrange insertion positions.
 

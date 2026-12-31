@@ -350,6 +350,29 @@ public class LightweightListTests
         arr[2].Should().Be(7);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 0)]
+    [InlineData(int.MaxValue, int.MaxValue)]
+    public void InvalidCombinedRangeIsAnArgumentError(int start, int length)
+    {
+        var list = new LightweightList<int> { 42 };
+        Assert.Throws<ArgumentException>(() => list.AsSpan(start, length));
+        Assert.Throws<ArgumentException>(() => list.RemoveRange(start, length));
+        Assert.Equal([42], list);
+    }
+
+    [Fact]
+    public void RangeBoundaries()
+    {
+        var list = new LightweightList<int> { 42 };
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.AsSpan(-1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.RemoveRange(0, -1));
+        Assert.True(list.AsSpan(1, 0).IsEmpty);
+        list.RemoveRange(1, 0);
+        Assert.Equal([42], list);
+    }
+
     [Fact]
     public void SetInternalArray()
     {

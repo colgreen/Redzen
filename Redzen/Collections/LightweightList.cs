@@ -247,11 +247,13 @@ public sealed class LightweightList<T> : IEnumerable<T>
     /// <remarks>
     /// If there are items after the removed items, then these are moved up the list to close the gap.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A range argument is negative.</exception>
+    /// <exception cref="ArgumentException">The combined range exceeds the list count.</exception>
     public void RemoveRange(int index, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        if(count > (_size - index)) throw new AggregateException("Invalid arguments.");
+        if(count > (_size - index)) throw new ArgumentException("The range exceeds the list count.");
 
         if(count > 0)
         {
@@ -343,7 +345,7 @@ public sealed class LightweightList<T> : IEnumerable<T>
     /// <remarks>
     /// The Span length is equal to the number of items in the list.
     /// If mutation operations (such as Add or Clear) are called on the List during the Span's lifetime, then
-    /// the Span my be pointing to data that is no longer being used by the List.
+    /// the span may be pointing to data that is no longer being used by the List.
     /// </remarks>
     public Span<T> AsSpan()
     {
@@ -358,7 +360,7 @@ public sealed class LightweightList<T> : IEnumerable<T>
     /// <returns>A new instance of <see cref="Span{T}"/>.</returns>
     /// <remarks>
     /// If mutation operations (such as Add or Clear) are called on the List during the Span's lifetime, then
-    /// the Span my be pointing to data that is no longer being used by the List.
+    /// the span may be pointing to data that is no longer being used by the List.
     /// </remarks>
     public Span<T> AsSpan(int start)
     {
@@ -378,13 +380,15 @@ public sealed class LightweightList<T> : IEnumerable<T>
     /// <returns>A new instance of <see cref="Span{T}"/>.</returns>
     /// <remarks>
     /// If mutation operations (such as Add or Clear) are called on the List during the Span's lifetime, then
-    /// the Span my be pointing to data that is no longer being used by the List.
+    /// the span may be pointing to data that is no longer being used by the List.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A range argument is negative.</exception>
+    /// <exception cref="ArgumentException">The combined range exceeds the list count.</exception>
     public Span<T> AsSpan(int start, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
-        if(length > (_size - start)) throw new AggregateException("Invalid arguments.");
+        if(length > (_size - start)) throw new ArgumentException("The range exceeds the list count.");
 
         return _items.AsSpan(start, length);
     }
