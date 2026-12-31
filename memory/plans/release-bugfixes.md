@@ -9,7 +9,7 @@
 | Batch | Scope | Status |
 | --- | --- | --- |
 | 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Done · 592 passed, 1 skipped |
-| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Stream gaps fixed |
+| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Stream fixes done |
 | 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Planned |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Planned |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Planned |
@@ -58,7 +58,7 @@ The findings below describe the reviewed baseline and are grouped by priority ac
 - **Sorting.** [New overlap cases](../sorting.md#input-restrictions-and-mutation) replace keys with payloads when TimSort work arrays alias, or detach values when both payloads are the same span. IntroSort can mutate before rejecting mismatched lengths. Validate lengths and reject unsupported overlap before moving records. Specify null and NaN rules for TimSort and the sort helpers. For the [known workspace discrepancy](../sorting.md#reusing-workspace), check that all three forms return reusable arrays large enough for a 512-element merge. The current result is 256.
 - **Random compatibility.** The [known legacy XorShift issues](../random-and-sampling.md#half-precision-on-the-legacy-generator) include infinite nonzero Half draws and missing generic Half support. Decide support for these methods separately from the short-fill fix. Settle [HighRes inclusion of 1](../random-and-sampling.md#from-a-seed-to-a-gaussian-sample), document float and double factory support and verify the [variant references](../random-and-sampling.md#seeds-and-integer-ranges). Clarify [negative weights, signed zero and near-zero fallback](../random-and-sampling.md#discrete-outcomes).
 - **Numerical policies.** [New scalar and SIMD differences](../numerics.md#overflow-and-scalar-agreement) affect extrema with NaN and clipping with inverted bounds. Define `MeanSquaredDelta` on empty spans and [rolling sum accuracy](../collections-and-structures.md#ring-state-after-removal-or-rejection) after removing a large or non-finite value. Align XML return descriptions with the chosen rules.
-- **Stream limits.** [New checks](../io.md#truncated-bytes-can-reappear) found narrowing of large negative seeks, failure to clamp position on same-length resize, resizing after disposal and late failure for non-positive block sizes. Compare with `MemoryStream` for equivalent operations and validate block sizes on construction.
+- **Stream limits.** [Fixed in batch 2](../io.md#truncated-bytes-can-reappear). Validate positive block sizes, check seeks before narrowing and reject resizing after disposal.
 - **Other collection contracts.** Resolve the [known ID exhaustion conflict](../collections-and-structures.md#fixed-capacity-and-ids) before allowing any ID reuse. Correct the setter and statistics XML. Decide [ordering and duplicate handling](../collections-and-structures.md#compact-representations) so compact counts match enumeration in both directions. Guard `BoolArray` length overflow identified by inspection. Check new [subrange search and exception discrepancies](../collections-and-structures.md#views-of-existing-storage) at both ends of a list.
 
 ## Verify the single package

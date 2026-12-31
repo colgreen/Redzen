@@ -34,7 +34,7 @@ The [README project map](../README.md#redzen-project-map) lists [NonClosingStrea
 
 The regression checks now match the right column. Both positioning methods are covered, with and without `Trim`. Only retained blocks need clearing, and only between the old length and the next write or requested length. Fresh blocks already contain zeroes.
 
-Other boundary cases remain open. `Seek(-4294967296L, Current)` succeeds at 0 instead of throwing. The current and end branches narrow before checking. `SetLength(2)` after disposal still creates two readable bytes via `ToArray()`. Block sizes 0 and −1 are accepted, then the first `WriteByte` fails with `DivideByZeroException` and `ArgumentOutOfRangeException` respectively.
+**Stream limits.** A current-relative seek of −4,294,967,296 used to succeed because of an early cast. Seeks now check the full 64-bit result before changing position. Invalid block sizes are rejected at construction. `SetLength` on a closed stream throws `ObjectDisposedException` like the other mutating methods. `ToArray` can still copy the final contents.
 
 ## Two Base64 formats
 

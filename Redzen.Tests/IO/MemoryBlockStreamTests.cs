@@ -90,6 +90,52 @@ public class MemoryBlockStreamTests
     }
 
     [Fact]
+    public void InvalidBlockSize()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("blockSize", () => new MemoryBlockStream(0));
+        Assert.Throws<ArgumentOutOfRangeException>("blockSize", () => new MemoryBlockStream(-1));
+    }
+
+    [Theory]
+    [InlineData(SeekOrigin.Begin)]
+    [InlineData(SeekOrigin.Current)]
+    [InlineData(SeekOrigin.End)]
+    public void SeekValidatesBeforeNarrowing(SeekOrigin origin)
+    {
+        using MemoryBlockStream stream = new();
+        stream.WriteByte(1);
+
+        Assert.Throws<IOException>(() => stream.Seek(-4_294_967_296L, origin));
+        Assert.Throws<IOException>(() => stream.Seek(long.MinValue, origin));
+        Assert.Throws<ArgumentOutOfRangeException>(() => stream.Seek(long.MaxValue, origin));
+        Assert.Equal(1, stream.Position);
+    }
+
+    [Fact]
+    public void PositionAtLimit()
+    {
+        using MemoryBlockStream stream = new();
+        stream.Position = int.MaxValue;
+        Assert.Throws<IOException>(() => stream.Seek(1, SeekOrigin.Current));
+        Assert.Throws<IOException>(() => stream.WriteByte(1));
+        Assert.Throws<IOException>(() => stream.Write(new byte[1]));
+        Assert.Equal(int.MaxValue, stream.Position);
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void CannotResizeAfterDisposal()
+    {
+        var stream = new MemoryBlockStream();
+        stream.WriteByte(1);
+        stream.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => stream.SetLength(0));
+        Assert.Throws<ObjectDisposedException>(() => stream.SetLength(2));
+        Assert.Equal(new byte[] { 1 }, stream.ToArray());
+    }
+
+    [Fact]
     public void SetSameLengthClampsPosition()
     {
         using MemoryBlockStream stream = new();

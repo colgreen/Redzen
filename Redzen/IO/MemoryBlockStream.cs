@@ -42,9 +42,11 @@ public sealed class MemoryBlockStream : Stream
     /// <summary>
     /// Construct with the specified block size.
     /// </summary>
-    /// <param name="blockSize">The block size to use.</param>
+    /// <param name="blockSize">The block size to use, in bytes. Must be positive.</param>
     public MemoryBlockStream(int blockSize)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(blockSize);
+
         _isOpen = true;
         _position = 0;
         _length = 0;
@@ -77,13 +79,11 @@ public sealed class MemoryBlockStream : Stream
 
         set
         {
-            if(value < 0L)
-                throw new ArgumentOutOfRangeException(nameof(value), "Number must be either non-negative and less than or equal to Int32.MaxValue or -1.");
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
 
             ObjectDisposedException.ThrowIf(!_isOpen, this);
 
-            if(value > (long)int.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(value), "Stream length must be non-negative and less than 2^31-1.");
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, int.MaxValue);
 
             _position = (int)value;
         }
@@ -220,43 +220,31 @@ public sealed class MemoryBlockStream : Stream
     public override long Seek(long offset, SeekOrigin origin)
     {
         ObjectDisposedException.ThrowIf(!_isOpen, this);
-        if(offset > (long)int.MaxValue) throw new ArgumentOutOfRangeException(nameof(offset), "Stream length must be non-negative and less than 2^31-1.");
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, int.MaxValue);
 
-        switch(origin)
+        long position = origin switch
         {
-            case SeekOrigin.Begin:
-                {
-                    if(offset < 0) throw new IOException("An attempt was made to move the position before the beginning of the stream.");
-                    _position = (int)offset;
-                    break;
-                }
-            case SeekOrigin.Current:
-                {
-                    int newPos = unchecked(_position + (int)offset);
-                    if(newPos < 0) throw new IOException("An attempt was made to move the position before the beginning of the stream.");
-                    _position = newPos;
-                    break;
-                }
-            case SeekOrigin.End:
-                {
-                    int newPos = unchecked(_length + (int)offset);
-                    if(newPos < 0) throw new IOException("An attempt was made to move the position before the beginning of the stream.");
-                    _position = newPos;
-                    break;
-                }
-            default:
-                {
-                    throw new ArgumentException("Invalid seek origin.");
-                }
-        }
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => _position + offset,
+            SeekOrigin.End => _length + offset,
+            _ => throw new ArgumentException("Invalid seek origin.", nameof(origin))
+        };
+
+        if(position < 0)
+            throw new IOException("An attempt was made to move the position before the beginning of the stream.");
+        if(position > int.MaxValue)
+            throw new IOException("Stream was too long.");
+
+        _position = (int)position;
         return _position;
     }
 
     /// <inheritdoc/>
     public override void SetLength(long value)
     {
-        if(value < 0 || value > Int32.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(value), "Stream length must be non-negative and less than 2^31 - 1.");
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, int.MaxValue);
+        ObjectDisposedException.ThrowIf(!_isOpen, this);
 
         int newLength = (int)value;
         if(newLength > _length)
