@@ -1,9 +1,46 @@
+using System.Numerics;
 using Xunit;
 
 namespace Redzen;
 
 public class MathSpanMeanSquaredDeltaTests
 {
+    [Fact]
+    public void IntegerIntermediatesCanExceedTheResultType()
+    {
+        Assert.Equal((byte)0, MathSpan.MeanSquaredDelta<byte>(new byte[256], new byte[256]));
+        Assert.Equal((byte)200, MathSpan.MeanSquaredDelta<byte>([0, 0], [20, 0]));
+        Assert.Equal((sbyte)112, MathSpan.MeanSquaredDelta<sbyte>([-10, 0], [5, 0]));
+        Assert.Equal((short)20_000, MathSpan.MeanSquaredDelta<short>([200, 0], [0, 0]));
+        Assert.Equal((char)45_000, MathSpan.MeanSquaredDelta<char>([(char)0, (char)0], [(char)300, (char)0]));
+        Assert.Equal((ushort)45_000, MathSpan.MeanSquaredDelta<ushort>([0, 0], [300, 0]));
+        Assert.Equal(1_600_000_000, MathSpan.MeanSquaredDelta<int>([40_000, 40_000], [0, 0]));
+        Assert.Equal(1_250_000_000, MathSpan.MeanSquaredDelta<int>([-50_000, 0], [0, 0]));
+        Assert.Equal(3_200_000_000u, MathSpan.MeanSquaredDelta<uint>([0, 0], [80_000, 0]));
+    }
+
+    [Fact]
+    public void WideIntegersPreserveLowBitsAndTruncateOnlyAfterSumming()
+    {
+        Assert.Equal(4L, MathSpan.MeanSquaredDelta<long>([long.MaxValue, 0], [long.MaxValue - 3, 0]));
+        Assert.Equal(1UL << 63, MathSpan.MeanSquaredDelta<ulong>([0, 0], [1UL << 32, 0]));
+        Assert.Equal((nint)4, MathSpan.MeanSquaredDelta<nint>([nint.MaxValue, 0], [nint.MaxValue - 3, 0]));
+        Assert.Equal((nuint)4, MathSpan.MeanSquaredDelta<nuint>([0, 0], [3, 0]));
+        Assert.Equal(Int128.One << 126, MathSpan.MeanSquaredDelta<Int128>([Int128.One << 64, 0, 0, 0], [0, 0, 0, 0]));
+        Assert.Equal(UInt128.One << 127, MathSpan.MeanSquaredDelta<UInt128>([0, 0], [UInt128.One << 64, 0]));
+        Assert.Equal(BigInteger.One << 799, MathSpan.MeanSquaredDelta<BigInteger>([BigInteger.One << 400, 0], [0, 0]));
+    }
+
+    [Fact]
+    public void UnrepresentableIntegerMeansThrow()
+    {
+        Assert.Throws<OverflowException>(() => MathSpan.MeanSquaredDelta<byte>([0], [16]));
+        Assert.Throws<OverflowException>(() => MathSpan.MeanSquaredDelta<int>([int.MinValue], [int.MaxValue]));
+        Assert.Throws<OverflowException>(() => MathSpan.MeanSquaredDelta<uint>([0], [uint.MaxValue]));
+        Assert.Throws<OverflowException>(() => MathSpan.MeanSquaredDelta<long>([long.MinValue], [long.MaxValue]));
+        Assert.Throws<OverflowException>(() => MathSpan.MeanSquaredDelta<UInt128>([UInt128.MaxValue], [0]));
+    }
+
     [Fact]
     public void EmptySpansHaveZeroMeanSquaredDifference()
     {

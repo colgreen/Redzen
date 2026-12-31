@@ -270,7 +270,9 @@ public static class MathSpan
     /// <param name="a">Span a.</param>
     /// <param name="b">Span b.</param>
     /// <returns>The mean squared difference, or zero if both spans are empty.</returns>
+    /// <remarks>For built-in integers the mean is truncated towards zero after division.</remarks>
     /// <exception cref="ArgumentException">The spans have different lengths.</exception>
+    /// <exception cref="OverflowException">The integer or decimal result is out of range.</exception>
     public static T MeanSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
         where T : struct, INumber<T>
     {
@@ -304,6 +306,36 @@ public static class MathSpan
             {
                 return ScaledMeanSquaredDelta(a, b, T.CreateChecked(100_000));
             }
+        }
+
+        if(typeof(T) == typeof(int) || typeof(T) == typeof(uint)
+            || typeof(T) == typeof(short) || typeof(T) == typeof(ushort)
+            || typeof(T) == typeof(sbyte) || typeof(T) == typeof(byte) || typeof(T) == typeof(char))
+        {
+            // The magnitude of a difference is at most uint.MaxValue. Each square
+            // fits in a ulong and the sum of up to int.MaxValue squares in a UInt128.
+            UInt128 sum = 0;
+            for(int i = 0; i < a.Length; i++)
+            {
+                ulong diff = (ulong)Math.Abs(long.CreateChecked(a[i]) - long.CreateChecked(b[i]));
+                sum += diff * diff;
+            }
+
+            return T.CreateChecked(sum / (uint)a.Length);
+        }
+
+        if(typeof(T) == typeof(long) || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(nint) || typeof(T) == typeof(nuint)
+            || typeof(T) == typeof(Int128) || typeof(T) == typeof(UInt128) || typeof(T) == typeof(BigInteger))
+        {
+            BigInteger sum = BigInteger.Zero;
+            for(int i = 0; i < a.Length; i++)
+            {
+                BigInteger diff = BigInteger.CreateChecked(a[i]) - BigInteger.CreateChecked(b[i]);
+                sum += diff * diff;
+            }
+
+            return T.CreateChecked(sum / a.Length);
         }
 
         T total = SumSquaredDelta(a, b);
