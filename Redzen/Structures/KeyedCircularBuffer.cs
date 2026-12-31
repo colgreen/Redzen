@@ -45,6 +45,7 @@ public sealed class KeyedCircularBuffer<K,V> : CircularBuffer<ValueTuple<K,V>>
     /// <remarks>
     /// Enqueuing a new item overwrites the oldest item in the buffer if the buffer is at maximum capacity.
     /// </remarks>
+    /// <exception cref="ArgumentException">The key is already present and is not being evicted.</exception>
     public void Enqueue(in K key, in V value)
     {
         Enqueue((key, value));
@@ -57,36 +58,22 @@ public sealed class KeyedCircularBuffer<K,V> : CircularBuffer<ValueTuple<K,V>>
     /// <remarks>
     /// Enqueuing a new item overwrites the oldest item in the buffer if the buffer is at maximum capacity.
     /// </remarks>
+    /// <exception cref="ArgumentException">The key is already present and is not being evicted.</exception>
     public override void Enqueue(in (K, V) item)
     {
-        if(_headIdx == -1)
-        {   // buffer is currently empty.
-            _headIdx = _tailIdx = 0;
-            _buff[0] = item;
-            _dictionary.Add(item.Item1, item.Item2);
-            return;
+        if(Length == _buff.Length)
+        {
+            // Check before evicting. The new item may reuse the oldest key.
+            K oldestKey = _buff[_tailIdx].Item1;
+            if(_dictionary.ContainsKey(item.Item1) && !_dictionary.Comparer.Equals(oldestKey, item.Item1))
+                throw new ArgumentException("The key is already present in the buffer.", nameof(item));
+
+            _dictionary.Remove(oldestKey);
         }
 
-        // Determine the index to write to.
-        if(++_headIdx == _buff.Length)
-        {   // Wrap around.
-            _headIdx = 0;
-        }
-
-        if(_headIdx == _tailIdx)
-        {   // Buffer overflow. Increment tailIdx and remove the overwritten item from the dictionary.
-            _dictionary.Remove(_buff[_headIdx].Item1);
-            if(++_tailIdx == _buff.Length)
-            {   // Wrap around.
-                _tailIdx=0;
-            }
-
-            // Overwrite the existing item. And add the new one. (below)
-        }
-
-        _buff[_headIdx] = item;
+        // When there is space, Add checks for duplicates before the ring changes.
         _dictionary.Add(item.Item1, item.Item2);
-        return;
+        base.Enqueue(item);
     }
 
     /// <summary>
@@ -117,7 +104,7 @@ public sealed class KeyedCircularBuffer<K,V> : CircularBuffer<ValueTuple<K,V>>
     /// Gets the value associated with the specified key.
     /// </summary>
     /// <param name="key">Item key.</param>
-    /// <exception cref="KeyNotFoundException">If an item with the specified key does not exist..</exception>
+    /// <exception cref="KeyNotFoundException">If an item with the specified key does not exist.</exception>
     public V this[K key] => _dictionary[key];
 
     /// <summary>
