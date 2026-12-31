@@ -4,13 +4,13 @@
 
 ## Batches
 
-**In progress — batch 2.** The owner agreed to [replace files only after successful initialisation](../io.md#file-creation-and-replacement) and to commit each tested fix separately.
+**Next — batch 3.** The owner agreed to [replace files only after successful initialisation](../io.md#file-creation-and-replacement) and to commit each tested fix separately.
 
 | Batch | Scope | Status |
 | --- | --- | --- |
 | 1. File creation | `FileByteArray` lengths, initialisation, replacement and handle lifetime | Done · 592 passed, 1 skipped |
-| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Stream fixes done |
-| 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Planned |
+| 2. Streams and Base64 | `MemoryBlockStream`, stream fuzzer, integer decoding and encoder disposal | Done · 622 passed, 1 skipped |
+| 3. Histograms and rentals | Counts, bounds, lookup, automatic bins and pool ownership | Next |
 | 4. Random sources and sampling | XorShift, stack limits, Box-Muller, discrete and uniform draws, HighRes and endpoint tests | Planned |
 | 5. Collections and structures | Circular buffers, lists, random ranges, search, IDs, compact storage and fixed-point decimals | Planned |
 | 6. Numerical helpers | `MathSpan`, scalar and vector agreement, `FloatUtils` and primes | Planned |
@@ -63,7 +63,7 @@ The findings below describe the reviewed baseline and are grouped by priority ac
 
 ## Verify the single package
 
-1. Add a failing regression for each agreed fix. Correct the [stream fuzzer's unreachable end seeks and reset](../io.md#block-storage-and-stream-semantics), [empty-range assertions](../collections-and-structures.md#rented-arrays-and-random-enumeration) and [random endpoint checks](../random-and-sampling.md#range-boundaries). Compare [clipped arrays](../numerics.md#overflow-and-scalar-agreement) and [sort results](../sorting.md#following-a-three-span-sort) in order. Use distinct IDs for ties. The review's 31,728 ordinary cases per sort passed.
+1. Add a failing regression for each agreed fix. Keep the [expanded stream fuzzer](../io.md#block-storage-and-stream-semantics). Correct [empty-range assertions](../collections-and-structures.md#rented-arrays-and-random-enumeration) and [random endpoint checks](../random-and-sampling.md#range-boundaries). Compare [clipped arrays](../numerics.md#overflow-and-scalar-agreement) and [sort results](../sorting.md#following-a-three-span-sort) in order. Use distinct IDs for ties. The review's 31,728 ordinary cases per sort passed.
 2. Before using benchmark results, fix the [single-precision setup and rounding workload](../build-and-package.md#benchmark-setup-findings). Check the IntroSort threshold comment against the actual cutoff of 24. Benchmark timings are optional for this bug release.
 3. Run targeted tests, then the [Release build and full suite](../../AGENTS.md#checks-from-the-solution-root). Compare with the [baseline](../build-and-package.md#single-package-release-baseline) of 579 passed and one deliberate 4 GB skip. Retain details of any statistical failure. Review public signatures, exceptions and seeded sequences against `v16.0.0`.
 4. Choose an unused version, update release notes with behaviour changes and deferrals, inspect the archive and run the [README examples](../../README.md#examples) against that exact package in a clean .NET 8 project.

@@ -234,19 +234,28 @@ public sealed class Base64EncodingOutputStream : Stream
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        if(!_isOpen)
+            return;
+
+        // A failed final write must not be retried on a second disposal.
+        _isOpen = false;
         try
         {
             if(disposing)
             {
-                FlushComplete();
-
-                if(!_leaveOpen)
-                    _innerStream.Close();
+                try
+                {
+                    FlushComplete();
+                }
+                finally
+                {
+                    if(!_leaveOpen)
+                        _innerStream.Dispose();
+                }
             }
         }
         finally
         {
-            _isOpen = false;
             base.Dispose(disposing);
         }
     }

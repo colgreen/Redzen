@@ -67,7 +67,7 @@ public class Base64EncodingOutputStreamFuzzerTests
         }
     }
 
-    private static string Encode(Span<byte> span)
+    private static string Encode(ReadOnlySpan<byte> span)
     {
         using MemoryStream ms = new(span.Length);
         using(Base64EncodingOutputStream base64Strm = new(ms, Encoding.UTF8))
