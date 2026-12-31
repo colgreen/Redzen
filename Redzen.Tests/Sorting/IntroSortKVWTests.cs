@@ -16,9 +16,9 @@ public class IntroSortKVWTests
         int[] w =    [0,   1,  2,  3,  4,  5,  6];
         IntroSort.Sort<int,int,int>(keys, v, w);
 
-        keys.Should().BeEquivalentTo(new int[] {  2,  5,  7,  8, 12, 16, 32 });
-        v.Should().BeEquivalentTo(   new int[] { 48, 45, 43, 42, 28, 24,  8 });
-        w.Should().BeEquivalentTo(   new int[] {  2,  0,  6,  1,  5,  3,  4 });
+        keys.Should().Equal(new int[] {  2,  5,  7,  8, 12, 16, 32 });
+        v.Should().Equal(new int[] { 48, 45, 43, 42, 28, 24,  8 });
+        w.Should().Equal(new int[] {  2,  0,  6,  1,  5,  3,  4 });
     }
 
     [Fact]

@@ -16,8 +16,8 @@ public class TimSortKVTests
 
         TimSort.Sort<int, int>(keys, vals);
 
-        keys.Should().BeEquivalentTo(new int[] { 2,  5,  7,  8, 12, 16, 32 });
-        vals.Should().BeEquivalentTo(new int[] { 2,  0,  6,  1, 5,   3,  4 });
+        keys.Should().Equal(new int[] { 2,  5,  7,  8, 12, 16, 32 });
+        vals.Should().Equal(new int[] { 2,  0,  6,  1, 5,   3,  4 });
     }
 
     [Fact]

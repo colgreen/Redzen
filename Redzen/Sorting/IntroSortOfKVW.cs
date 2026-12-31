@@ -31,9 +31,7 @@ namespace Redzen.Sorting;
 internal static class IntroSort<K,V,W>
     where K : IComparable<K>
 {
-    // This is the threshold where Introspective sort switches to Insertion sort.
-    // Empirically, 16 seems to speed up most cases without slowing down others, at least for integers.
-    // Large value types may benefit from a smaller number.
+    // Partitions up to this size use insertion sort, with direct comparisons for two or three items.
     const int __introsortSizeThreshold = 24;
 
     #region Static Methods [Intro Sort]

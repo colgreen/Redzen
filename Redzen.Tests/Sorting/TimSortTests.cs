@@ -13,7 +13,7 @@ public class TimSortTests
     {
         int[] keys = [5, 8, 2, 16, 32, 12, 7];
         TimSort.Sort<int>(keys);
-        keys.Should().BeEquivalentTo(new int[] { 2, 5, 7, 8, 12, 16, 32 });
+        keys.Should().Equal(new int[] { 2, 5, 7, 8, 12, 16, 32 });
     }
 
     [Fact]
