@@ -7,14 +7,14 @@ namespace Redzen.Structures;
 
 /// <summary>
 /// A fixed-capacity circular buffer of floating-point values with a running sum and mean.
-/// Enqueuing into a full buffer overwrites the oldest value.
+/// Enqueuing into a full buffer overwrites the oldest item.
 /// </summary>
 /// <remarks>
 /// Uses a compensated double sum to limit rounding error. The sum is recomputed when
 /// the head wraps or a removal involves a non-finite value or a previously overflowing sum.
-/// Both statistics are zero when empty.
+/// Both statistics are zero when the buffer is empty.
 /// </remarks>
-/// <typeparam name="T">Buffer item numeric type.</typeparam>
+/// <typeparam name="T">The buffer element type.</typeparam>
 public sealed class CircularBufferWithStats<T>
     where T : struct, IBinaryFloatingPointIeee754<T>
 {
@@ -41,17 +41,18 @@ public sealed class CircularBufferWithStats<T>
     /// <summary>
     /// Constructs a circular buffer with the specified capacity.
     /// </summary>
-    /// <param name="capacity">Circular buffer capacity.</param>
+    /// <param name="capacity">The maximum number of items the buffer can hold.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is less than one.</exception>
     public CircularBufferWithStats(int capacity)
     {
-        if(capacity < 2) throw new ArgumentException("Must be 2 or higher.", nameof(capacity));
-
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         _buff = new T[capacity];
         _headIdx = _tailIdx = -1;
     }
 
     /// <summary>
-    /// Gets the number of values in the buffer. Returns the buffer's capacity if it is full.
+    /// Gets the number of items in the buffer. Returns the buffer's capacity
+    /// if it is full.
     /// </summary>
     public int Length
     {
@@ -61,7 +62,7 @@ public sealed class CircularBufferWithStats<T>
                 return 0;
 
             if(_headIdx > _tailIdx)
-                return (_headIdx-_tailIdx)+1;
+                return (_headIdx - _tailIdx) + 1;
 
             if(_tailIdx > _headIdx)
                 return (_buff.Length - _tailIdx) + _headIdx + 1;
@@ -90,7 +91,7 @@ public sealed class CircularBufferWithStats<T>
     }
 
     /// <summary>
-    /// Clear the buffer and reset the sum.
+    /// Clear the buffer and reset the sum and mean to zero.
     /// </summary>
     public void Clear()
     {
@@ -99,17 +100,16 @@ public sealed class CircularBufferWithStats<T>
     }
 
     /// <summary>
-    /// Enqueue a new value.
+    /// Enqueue a new item.
     /// </summary>
-    /// <param name="val">The value to enqueue.</param>
+    /// <param name="val">The item to enqueue.</param>
     /// <remarks>
-    /// Enqueuing a new value overwrites the oldest value in the buffer if the buffer is at maximum capacity.
+    /// Enqueuing a new item overwrites the oldest item in the buffer if the buffer is at maximum capacity.
     /// </remarks>
     public void Enqueue(T val)
     {
         if(_headIdx == -1)
-        {
-            // buffer is currently empty.
+        {   // buffer is currently empty.
             _headIdx = _tailIdx = 0;
             _buff[0] = val;
             _sum.Add(double.CreateChecked(val));
@@ -118,23 +118,21 @@ public sealed class CircularBufferWithStats<T>
 
         // Determine the index to write to.
         if(++_headIdx == _buff.Length)
-        {
-            // Wrap around.
+        {   // Wrap around.
             _headIdx = 0;
         }
 
+        // Recompute the sum each time the head wraps to limit rounding error.
         bool recalculate = _headIdx == 0;
         if(_headIdx == _tailIdx)
-        {
-            // Buffer overflow. Increment tailIdx.
-            T removed = _buff[_headIdx];
+        {   // The buffer is full. The new item will overwrite the oldest item.
+            T removed = _buff[_tailIdx];
             recalculate |= _sum.IsScaled || !T.IsFinite(removed);
             if(!recalculate)
                 _sum.Add(-double.CreateChecked(removed));
 
             if(++_tailIdx == _buff.Length)
-            {
-                // Wrap around.
+            {   // Wrap around.
                 _tailIdx = 0;
             }
         }
@@ -148,68 +146,61 @@ public sealed class CircularBufferWithStats<T>
     }
 
     /// <summary>
-    /// Removes the oldest value from the tail end of the buffer, and returns it.
+    /// Removes the oldest item from the back end of the buffer, and returns it.
     /// </summary>
-    /// <returns>The dequeued value.</returns>
+    /// <returns>The dequeued item.</returns>
     /// <exception cref="InvalidOperationException">If the buffer is empty.</exception>
     public T Dequeue()
     {
-        // Test for empty buffer.
-        if(_headIdx == -1) throw new InvalidOperationException("buffer is empty.");
+        if(_tailIdx == -1)
+        {   // buffer is currently empty.
+            throw new InvalidOperationException("buffer is empty.");
+        }
 
-        T d = _buff[_tailIdx];
+        T item = _buff[_tailIdx];
 
         if(_tailIdx == _headIdx)
-        {
-            // Reset the head and tail indexes.
-            _headIdx = _tailIdx = -1;
-
-            // Reset sum, as rounding errors may cause its value to drift.
-            _sum = default;
-            return d;
+        {   // The buffer is now empty.
+            Clear();
+            return item;
         }
 
         if(++_tailIdx == _buff.Length)
-        {
-            // Wrap around.
+        {   // Wrap around.
             _tailIdx = 0;
         }
 
-        RemoveFromSum(d);
-        return d;
+        RemoveFromSum(item);
+        return item;
     }
 
     /// <summary>
-    /// Pops the most recently added item from the head of the buffer, and returns it.
+    /// Pops the most recently added item from the front end of the buffer, and returns it.
     /// </summary>
     /// <returns>The popped item.</returns>
     /// <exception cref="InvalidOperationException">If the buffer is empty.</exception>
     public T Pop()
     {
-        // Test for empty buffer.
-        if(_headIdx == -1) throw new InvalidOperationException("buffer is empty.");
+        if(_tailIdx == -1)
+        {   // buffer is currently empty.
+            throw new InvalidOperationException("buffer is empty.");
+        }
 
-        T d = _buff[_headIdx];
+        T item = _buff[_headIdx];
 
         if(_tailIdx == _headIdx)
-        {
-            // The buffer is now empty.
-            // Reset the head and tail indexes.
-            _headIdx = _tailIdx = -1;
-
-            // Reset sum, as rounding errors may cause its value to drift.
-            _sum = default;
-            return d;
+        {   // The buffer is now empty.
+            Clear();
+            return item;
         }
 
         if(--_headIdx == -1)
-        {
-            // Wrap around.
+        {   // Wrap around.
             _headIdx = _buff.Length - 1;
         }
 
-        RemoveFromSum(d);
-        return d;
+        RemoveFromSum(item);
+        return item;
     }
 
     private void RemoveFromSum(T removed)

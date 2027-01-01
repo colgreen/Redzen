@@ -4,6 +4,33 @@ namespace Redzen.Structures;
 
 public class KeyedCircularBufferTests
 {
+    [Fact]
+    public void IntegerKeysAndPositionsAfterWraparound()
+    {
+        var buffer = new KeyedCircularBuffer<int, int>(3);
+        CircularBuffer<(int, int)> byPosition = buffer;
+        buffer.Enqueue(1, 10);
+        buffer.Enqueue(2, 20);
+        buffer.Enqueue(3, 30);
+        buffer.Enqueue(0, 40);
+
+        // Key zero belongs to the newest item. Position zero is the oldest.
+        Assert.Equal(40, buffer[0]);
+        Assert.Equal((2, 20), byPosition[0]);
+        Assert.Equal((0, 40), byPosition[2]);
+        Assert.False(buffer.TryGetValue(1, out int value));
+        Assert.Equal(0, value);
+
+        Assert.Equal((2, 20), buffer.Dequeue());
+        Assert.Equal((0, 40), buffer.Pop());
+        Assert.Equal((3, 30), byPosition[0]);
+        buffer.Clear();
+        Assert.Equal(0, buffer.Length);
+        Assert.False(buffer.ContainsKey(3));
+        Assert.Throws<InvalidOperationException>(() => buffer.Dequeue());
+        Assert.Throws<InvalidOperationException>(() => buffer.Pop());
+    }
+
     [Theory]
     [InlineData(2, false)]
     [InlineData(2, true)]

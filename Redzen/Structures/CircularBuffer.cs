@@ -32,7 +32,8 @@ public class CircularBuffer<T>
     /// <summary>
     /// Constructs a circular buffer with the specified capacity.
     /// </summary>
-    /// <param name="capacity">The positive capacity of the circular buffer.</param>
+    /// <param name="capacity">The maximum number of items the buffer can hold.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is less than one.</exception>
     public CircularBuffer(int capacity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
@@ -82,9 +83,14 @@ public class CircularBuffer<T>
             if(idx >= Length)
                 throw new IndexOutOfRangeException();
 
-            // Split at the wrap point before adding, so even large indexes cannot overflow.
-            int untilWrap = _buff.Length - _tailIdx;
-            return _buff[idx < untilWrap ? _tailIdx + idx : idx - untilWrap];
+            // Buffer index zero refers to the oldest item, at array index _tailIdx.
+            // Check for wraparound first because _tailIdx + idx can overflow an int.
+            int slotsBeforeWrap = _buff.Length - _tailIdx;
+            if(idx < slotsBeforeWrap)
+                return _buff[_tailIdx + idx];
+
+            // The remaining items start at array index zero.
+            return _buff[idx - slotsBeforeWrap];
         }
     }
 

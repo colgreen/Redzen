@@ -22,7 +22,7 @@
     <PackageReleaseNotes>
 Redzen 17.0.0 keeps the public and protected API signatures of 16.0.0 in one .NET 8 package. The assembly version is 17.0.0.0.
 
-New MathSpan.SumCompensated and MathSpan.MeanCompensated methods offer greater accuracy for Half, float and double. Sum and Mean retain their 16.0.0 arithmetic for these types. Decimal means avoid intermediate overflow and CircularBufferWithStats uses a compensated running sum.
+New MathSpan.SumCompensated and MathSpan.MeanCompensated methods offer greater accuracy for Half, float and double. Sum and Mean retain their 16.0.0 arithmetic for these types. Decimal means avoid intermediate overflow. CircularBufferWithStats uses a compensated running sum and now accepts a capacity of one.
 
 Breaking behaviour changes and migration steps are covered in the README under "Upgrading from 16.0.0".
 - TimSort and IntroSort reject unequal or overlapping spans. Slice longer arrays to the key count. TimSort also validates workspace and returns grown arrays for reuse.

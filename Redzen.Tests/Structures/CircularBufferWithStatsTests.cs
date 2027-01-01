@@ -5,6 +5,84 @@ namespace Redzen.Structures;
 public class CircularBufferWithStatsTests
 {
     [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void CapacityMustBePositive(int capacity)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(capacity), () => new CircularBufferWithStats<double>(capacity));
+    }
+
+    [Theory]
+    [InlineData(10d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void CapacityOneCountsTheReplacementOnce(double previous)
+    {
+        var buffer = new CircularBufferWithStats<double>(1);
+        buffer.Enqueue(previous);
+        buffer.Enqueue(20);
+
+        Assert.Equal(1, buffer.Length);
+        Assert.Equal(20, buffer.Sum);
+        Assert.Equal(20, buffer.Mean);
+        Assert.Equal(20, buffer.Dequeue());
+        Assert.Equal(0, buffer.Length);
+        Assert.Equal(0, buffer.Sum);
+        Assert.Equal(0, buffer.Mean);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingLastItemAfterWraparoundResetsStatistics(bool pop)
+    {
+        var buffer = new CircularBufferWithStats<double>(3);
+        for(int i=1; i <= 7; i++)
+            buffer.Enqueue(i);
+
+        // The buffer holds 5, 6 and 7, with the newest item at array index zero.
+        Assert.Equal(3, buffer.Length);
+        Assert.Equal(18, buffer.Sum);
+        Assert.Equal(6, buffer.Mean);
+
+        Assert.Equal(7, buffer.Pop());
+        Assert.Equal(5, buffer.Dequeue());
+        Assert.Equal(1, buffer.Length);
+        Assert.Equal(6, buffer.Sum);
+        Assert.Equal(6, buffer.Mean);
+
+        Assert.Equal(6, pop ? buffer.Pop() : buffer.Dequeue());
+        Assert.Equal(0, buffer.Length);
+        Assert.Equal(0, buffer.Sum);
+        Assert.Equal(0, buffer.Mean);
+        Assert.Throws<InvalidOperationException>(() => buffer.Dequeue());
+        Assert.Throws<InvalidOperationException>(() => buffer.Pop());
+
+        buffer.Enqueue(8);
+        Assert.Equal(8, buffer.Sum);
+        Assert.Equal(8, buffer.Mean);
+    }
+
+    [Fact]
+    public void OverwritingAfterSumOverflowRestoresSubnormal()
+    {
+        var buffer = new CircularBufferWithStats<double>(3);
+        buffer.Enqueue(0);
+        buffer.Enqueue(double.MaxValue);
+        buffer.Enqueue(double.Epsilon);
+        buffer.Enqueue(double.MaxValue);
+        Assert.Equal(double.PositiveInfinity, buffer.Sum);
+
+        // The two large values now cancel, leaving the smallest positive double.
+        buffer.Enqueue(double.MinValue);
+        Assert.Equal(double.Epsilon, buffer.Sum);
+        Assert.Equal(double.Epsilon, buffer.Dequeue());
+        Assert.Equal(0, buffer.Sum);
+        Assert.Equal(double.MaxValue, buffer.Dequeue());
+        Assert.Equal(double.MinValue, buffer.Pop());
+    }
+
+    [Theory]
     [InlineData(1e16)]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
