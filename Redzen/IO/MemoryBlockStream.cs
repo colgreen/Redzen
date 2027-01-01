@@ -157,10 +157,11 @@ public sealed class MemoryBlockStream : Stream
     {
         ObjectDisposedException.ThrowIf(!_isOpen, this);
 
-        // MemoryStream extends to the current position even on a zero-byte write.
         int endPos = _position + buffer.Length;
         if(endPos < 0) throw new IOException("Stream was too long.");
 
+        // Match MemoryStream behaviour. If Position is beyond Length, even an
+        // empty write extends Length to Position and fills the gap with zeroes.
         EnsureCapacity(endPos, gapEndExclusive: _position);
         if(buffer.IsEmpty)
         {

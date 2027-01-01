@@ -22,6 +22,12 @@ The [README project map](../README.md#redzen-project-map) lists [NonClosingStrea
 
 [MemoryBlockStreamTests](../Redzen.Tests/IO/MemoryBlockStreamTests.cs) compares 100,000 operations over ten seeded stream pairs. Each pair gets a new [fuzzer](../Redzen.Tests/IO/MemoryStreamFuzzer.cs). It uses a [discrete distribution](random-and-sampling.md#discrete-outcomes) to select operations. Choosing a target and then a seek origin covers backward movement, end-relative seeks and gaps. The earlier branch never reached `SeekOrigin.End`. The expanded fuzzer caught a read mismatch before the fix.
 
+**Test coverage · 1 January 2027.** The fuzzer compares reads as they happen and checks contents and position every 100 operations. Its single-buffer calls use the span overloads. `ArraySlicesAcrossBlocks` exercises both three-argument array overloads with one-, two- and three-byte blocks. Distinct bytes around the destination slice expose unintended writes, including on a short read at EOF. Other tests check rejected array arguments, invalid seek origins and access after disposal. Release coverage on .NET 8.0.34 reached all 176 executable lines and all reported branches in `MemoryBlockStream`.
+
+An independent check matched `MemoryStream` on 6,312 combinations. For block size `b` in 1, 2, 3, 5, 8, 17, 31, 256 and 8,192, write `3b+2` non-zero bytes. Independently choose a truncation length and a seek target from the distinct values in `{0, 1, b-1, b, b+1, 2b-1, 2b, 2b+1, 3b, 3b+2}`. With and without `Trim` after truncation, seek relative to the end and write 0, 1, `b+1` or `2b+1` bytes from array offset 3. Read back from one byte before the target (or zero) into array offset 5. Compare counts, complete destination arrays, position, length and contents.
+
+**Exception differences on .NET 8.** For a four-byte buffer, offset 3 and count 2, both array overloads throw `ArgumentException` as on `main` at `358c4d4`. `MemoryStream` throws `ArgumentOutOfRangeException` for `count`. After disposal, Redzen rejects `SetLength(0)` with the documented `ObjectDisposedException` and preserves the contents. `MemoryStream` throws `NotSupportedException`. The old Redzen implementation allowed the truncation.
+
 ### Truncated bytes can reappear
 
 **Before batch 2 on .NET 8.** For each row, write `[1,2,3,4]` to a fresh stream, call `SetLength(1)`, then `Seek(3, SeekOrigin.Begin)`. Compare `ToArray()` in order.
