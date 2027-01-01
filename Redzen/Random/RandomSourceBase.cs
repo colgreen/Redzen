@@ -318,25 +318,43 @@ public abstract class RandomSourceBase
         return ScaleHighRes(significand, exponent);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static double ScaleHighRes(ulong significand, int exponent)
     {
-        // The unread tail almost surely contains another one. Use a sticky bit to
-        // round apparent ties upwards, including the tie at half the least subnormal.
-        significand |= 1;
+        // Our exponent describes the position of the least significant bit of the
+        // 64-bit significand. Add 63 to get the exponent of the leading one (bit 63),
+        // then apply the IEEE 754 double-precision bias of 1023.
+        int biasedExponent = exponent + 63 + 1023;
+        if(biasedExponent > 0)
+        {
+            // Round to 53 bits and remove the implicit leading one.
+            const int normalShift = 64 - 53;
+            ulong fraction = RoundSignificand(significand, normalShift) - (1UL << 52);
 
-        // The leading bit is at exponent + 63. For a normal result, scale the rounded
-        // significand directly, as 2^exponent on its own can underflow.
-        if(exponent + 63 >= -1022)
-            return Math.ScaleB(significand, exponent);
+            // Add the fields so rounding a fraction up to 2^52 increments the exponent.
+            ulong bits = ((ulong)biasedExponent << 52) + fraction;
+            return BitConverter.UInt64BitsToDouble(bits);
+        }
 
-        // For a subnormal, round once to units of 2^-1074. Converting to double
-        // first would lose the sticky bit before the final rounding.
+        // Subnormals encode the number of 2^-1074 units directly. At a shift of 64
+        // the leading bit is worth half a unit. Beyond that the result rounds to zero.
         int shift = -1074 - exponent;
-        if(shift >= 64)
-            return shift == 64 ? double.Epsilon : 0.0;
+        if(shift > 64)
+            return 0.0;
 
-        ulong units = (significand >> shift) + ((significand >> (shift - 1)) & 1);
-        return units * double.Epsilon;
+        return BitConverter.UInt64BitsToDouble(RoundSignificand(significand, shift));
+    }
+
+    private static ulong RoundSignificand(ulong significand, int shift)
+    {
+        // Round in integer arithmetic because converting a full ulong to double
+        // can round twice on .NET 8 x64.
+        //
+        // Keep one extra bit. Adding one before dropping it rounds up only if
+        // it was set. Apparent ties round up because the unread tail almost
+        // surely contains another one.
+        ulong withRoundingBit = significand >> (shift - 1);
+        return (withRoundingBit + 1) >> 1;
     }
 
     /// <summary>

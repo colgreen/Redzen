@@ -31,7 +31,8 @@ Breaking behaviour changes and migration steps are covered in the README under "
 - FileByteArray creation replaces the destination after initialisation. Allow space for both files and permission to create and rename in the directory.
 - DefaultRandomSeedSource rejects explicit concurrency levels above 1,024 and caps its processor-based default at 1,024 generators.
 - Check range, capacity and lifetime assumptions for binary search, circular buffers, histograms and streams. Incomplete Base64 integers throw ArgumentException.
-- Rebuild discrete distributions when weights change. Check seeded replay for legacy XorShift, stateless Box-Muller, scaled uniforms, discrete distributions and extreme HighRes inputs.
+- Rebuild discrete distributions when weights change. Check seeded replay for legacy XorShift, stateless Box-Muller, scaled uniforms and discrete distributions.
+- NextDoubleHighRes corrects rounding for ordinary samples on .NET 8 x64 and for very small samples on all runtimes. Check saved sequences when upgrading.
 - Recheck compact integer counts, fixed-point ordering and parsing, and numerical results.
 
 As before, exclude null and NaN keys from TimSort and IntroSort. For these values in SortUtils.IsSortedAscending or SortUtils.SortUnstable, pass an explicit comparer.

@@ -65,7 +65,7 @@ For a consumer check, use a fresh .NET 8 console project with C# 12, only the lo
 
 **Owner decision · 31 December 2026.** Keep one .NET 8 package and mark the behavioural changes with a major version. The [NuGet version index](https://api.nuget.org/v3-flatcontainer/redzen/index.json) ended at 16.0.0 when checked. Package release notes live in [Redzen.csproj](../Redzen/Redzen.csproj). See the [upgrade guide](../README.md#upgrading-from-1600) for affected callers. The [TimSort notice review](plans/timsort-notices.md) remains deferred. No package was published.
 
-**Verification · 1 January 2027.** Windows x64, SDK 11.0.101, .NET 8.0.34. A clean Release build had zero warnings or errors. Including the [seed source limit](random-and-sampling.md#stack-usage-tied-to-caller-input), 848 tests passed with the deliberate 4 GB TimSort skip in each configuration (default, `DOTNET_EnableAVX2=0`, `DOTNET_EnableHWIntrinsic=0`). A sandboxed restore gave NU1900 when the NuGet index was unreachable. A fresh `dotnet restore Redzen.sln --force --no-http-cache` with network access cleared it.
+**Verification · 1 January 2027.** Windows x64, SDK 11.0.101, .NET 8.0.34. A clean Release build had zero warnings or errors. Including the [HighRes regressions](random-and-sampling.md#range-boundaries), 858 tests passed with the deliberate 4 GB TimSort skip in each configuration (default, `DOTNET_EnableAVX2=0`, `DOTNET_EnableHWIntrinsic=0`). A sandboxed restore gave NU1900 when the NuGet index was unreachable. A fresh `dotnet restore Redzen.sln --force --no-http-cache` with network access cleared it.
 
 **Compatibility.** The [NuGet 16.0.0 package](https://www.nuget.org/packages/Redzen/16.0.0) passed `dotnet nuget verify --all` with network access and records commit `42861e2`, the local tag. Compare using `dotnet pack Redzen/Redzen.csproj -c Release --no-build` with `EnablePackageValidation=true`, `PackageValidationBaselinePath` pointing to the downloaded package, and both `ApiCompatEnableRuleCannotChangeParameterName` and `ApiCompatEnableRuleAttributesMustMatch` set to true. Standard compatibility passed. Strict mode reported the assembly version change (CP0003) and the new `MathSpan.SumCompensated` and `MeanCompensated` methods (CP0002). Reflection confirmed those two additions only, from 583 to 585 entries including 75 exported types, public and protected members, parameter names, defaults and constraints.
 
@@ -95,11 +95,12 @@ The [packaged upgrade guide](../README.md#upgrading-from-1600) distinguishes beh
 
 ### Seeded comparisons with 16.0.0
 
-Use seed 1, restart the source for each workload and compare 10,000 outputs bit for bit on Windows x64 unless indicated. See [random and sampling](random-and-sampling.md) and [sort ties](sorting.md#input-restrictions-and-mutation) for the reasons.
+Use seed 1, restart the source for each workload and compare 10,000 outputs bit for bit on Windows x64 with .NET 8.0.34 unless indicated. See [random and sampling](random-and-sampling.md) and [sort ties](sorting.md#input-restrictions-and-mutation) for the reasons.
 
 | Workload | Results that differed |
 | --- | --- |
-| Each of four Xoshiro variants, WyRandom, legacy XorShift | Zero for `NextULong` and `NextDoubleHighRes` on each generator. Scripted extreme HighRes inputs do differ. |
+| `NextULong` on all six generators | Zero for each generator. |
+| [NextDoubleHighRes](random-and-sampling.md#range-boundaries) | Xoshiro256 StarStar 1,641, Plus 1,699, PlusPlus 1,678, Xoshiro512 StarStar 1,692, WyRandom 1,701 and XorShift 1,727. Each difference was one step. |
 | Next word after byte fills of lengths 0–33 | Exactly the 25 non-multiples of four on XorShift. Zero on the others. |
 | Legacy XorShift `NextHalfNonZero` | 10,000. The first value changed from infinity to a finite value. |
 | Stateless Box–Muller scalar calls | 9,999 for float and 9,999 for double. The first draw agreed. |
@@ -107,6 +108,8 @@ Use seed 1, restart the source for each workload and compare 10,000 outputs bit 
 | Double uniforms | Zero over [−1,2), 5,007 between 1 and its successor, 10,000 over the full finite range. |
 | Discrete draws | 9,997 for 4,096 equal Half weights, 44 for 1,000 equal float weights and zero for double weights [6,3,1]. |
 | Next word after shuffling ties | Zero differences for integers [1,2,1,2,6,5,3], doubles [1,2,−0,1,+0,2,6,5,3] and strings [c,a,b,a,c,d]. With an explicit default comparer, zero differences for two NaNs and for [null,b,null,a]. |
+
+For an independent HighRes check, replay the words, append a nonzero tail and compare exact integer distances to adjacent doubles. All 60,000 seeded draws and 9,799 scripted cases matched on .NET 8.0.34, 9.0.23, 10.0.16 and 11.0.1. The next raw word also agreed for each seeded run.
 
 ## Setup baseline
 

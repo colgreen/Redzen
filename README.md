@@ -134,7 +134,8 @@ Keep the Redzen version with any seed used for exact replay. Check saved sequenc
 
 - With the obsolete `XorShiftRandom`, `NextBytes` can change subsequent draws when the byte count is not a multiple of four. `NextHalfNonZero` now stays in (0, 1], and both generic unit-interval methods accept `Half`.
 - Scalar `BoxMullerGaussianStatelessSampler` calls for float and double draw a fresh pair each time. Span fills can still use both values within one call. The source-owning sampler still caches its spare value.
-- Scaled uniform samples can differ near an excluded upper endpoint or when subtracting finite bounds overflows. Very small `NextDoubleHighRes` results can also differ.
+- Scaled uniform samples can differ near an excluded upper endpoint or when subtracting finite bounds overflows.
+- `NextDoubleHighRes` now rounds once in integer arithmetic before assembling the bits of the `double`. On .NET 8 x64, ordinary samples can differ by one representable value. Very small samples that previously became zero can now be nonzero. After 16 consecutive zero words the method now reads another word, which can change subsequent draws.
 - `DiscreteDistribution<T>` uses wider arithmetic. It now calls `NextDouble()` on the random source instead of `NextUnitInterval<T>()` for all `Half` distributions and for `float` distributions with more than 2²⁴ outcomes.
 
 ### Existing restrictions

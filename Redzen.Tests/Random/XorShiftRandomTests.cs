@@ -5,6 +5,17 @@ namespace Redzen.Random;
 public class XorShiftRandomTests : RandomSourceTests
 {
     [Fact]
+    public void NextDoubleHighRes_RoundsOnceAndConsumesTwoWords()
+    {
+        // Seed 4 starts with 0x6bf66db89a6f65f4, which has one leading zero.
+        // The old conversion rounded this draw one double too high on .NET 8 x64.
+        var source = CreateRandomSource();
+        source.Reinitialise(4);
+        Assert.Equal(0.4217289519969519, source.NextDoubleHighRes());
+        Assert.Equal(0x9e86_2b86_46c5_154bUL, source.NextULong());
+    }
+
+    [Fact]
     public void NonZeroHalfUsesElevenBitsAndConsumesOneULong()
     {
         var source = CreateRandomSource();

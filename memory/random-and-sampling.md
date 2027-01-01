@@ -19,7 +19,7 @@ Most sources, including [WyRandom](../Redzen/Random/WyRandom.cs), supply `NextUL
 3. `SampleTail` calls `NextDoubleNonZero()` because it takes logarithms. The ordinary unit interval is `[0,1)`, the non-zero variant `(0,1]`. [RandomSourceBaseTests](../Redzen.Tests/Random/RandomSourceBaseTests.cs) uses a [constant source](../Redzen.Tests/Random/ConstantRandomSource.cs) to hit endpoints that random testing rarely reaches.
 4. [ZigguratGaussianDistributionTests](../Redzen.Tests/Numerics/Distributions/Double/ZigguratGaussianDistributionTests.cs) constructs the concrete sampler directly. [Its helper](../Redzen.Tests/Numerics/Distributions/Double/GaussianDistributionTestUtils.cs) tests scalar moments, then checks sorted span quantiles against the expected cumulative distribution. These assertions cover statistical behaviour. Factory dispatch and exact draw order are separate questions. [Benchmarks](../Redzen.Benchmarks/Numerics/Distributions/Double/ZigguratGaussianDistributionBenchmarks.cs) separate scalar and span workloads.
 
-**High-resolution endpoints.** `NextDoubleHighRes` can round to either endpoint of [0,1]. Batch 4 aligned [interface](../Redzen/Random/IRandomSource.cs) and [base](../Redzen/Random/RandomSourceBase.cs) summaries with the existing remarks and the all-one word test. Use ordinary `NextDouble` where 1 must be excluded.
+**High-resolution endpoints.** [NextDoubleHighRes](../Redzen/Random/IRandomSource.cs) can round to 0 or 1. Use `NextDouble` to exclude 1.
 
 ### Ziggurat review
 
@@ -29,11 +29,17 @@ For each segment, a candidate halfway across with either sign and a zero draw fo
 
 ### Range boundaries
 
-**High-resolution lower end.** A test source returning 15 zero words, then `1UL << 12`, then zero previously gave 0. The normalised significand was multiplied by `Math.Pow(2, -1075)`, which underflows alone. Batch 4 now gives 2⁻¹⁰¹². Both implementations read a 17th word when necessary and share the scaling step. Subnormal results are rounded once in units of 2⁻¹⁰⁷⁴, preserving the sticky bit. The low-end changes affect scripted sequences. No particular seed is known to reach them.
+**HighRes near zero.** After 15 zero words, `1UL << 12` and zero, `Math.Pow(2, -1075)` underflowed. Batch 4 gives 2⁻¹⁰¹². After 16 zero words read the 17th for subnormals. No seed is known to reach these extremes.
+
+**Seeded change · 1 January 2027.** The owner accepted [correcting ordinary draws](build-and-package.md#seeded-comparisons-with-1600). On .NET 8 x64, double rounding gave 0.5 for `0x8000_0000_0000_0401UL`. [ScaleHighRes](../Redzen/Random/RandomSourceBase.cs) now rounds in integer arithmetic, giving `Math.BitIncrement(0.5)`. Apparent ties round up because the unread tail almost surely contains a one.
+
+**Direct construction.** `BitConverter.UInt64BitsToDouble` takes the assembled bits. Add the fraction to the exponent field so rounding can carry. Using OR gave 0.25 for `0x7fff_ffff_ffff_fe00UL` followed by zero, which rounds to 0.5. For subnormals the rounded units already encode the result. Six million draws matched the corrected `Math.ScaleB` version bit for bit across six generators, 250,000 draws each at seeds 0, 1, 4 and `ulong.MaxValue`.
+
+On .NET 8.0.34 x64, Xoshiro256StarStar took about 5.1 ns per draw versus 5.9–6.1 with `Math.ScaleB`. Alternate Release builds, seed 1, two million draws per sample, four warmups and median of 16. Gains varied by generator and runtime.
 
 **Scaled uniforms.** All-one words previously returned 2 in [1,2). Scaling by the least positive subnormal also reached an excluded endpoint. At a unit draw of 0.5 over [−MaxValue,MaxValue), subtracting the bounds overflowed. [Double](../Redzen/Numerics/Distributions/Double/UniformDistribution.cs) and [float](../Redzen/Numerics/Distributions/Float/UniformDistribution.cs) now use the previous representable value if rounding reaches the upper bound. If the difference overflows they interpolate the finite endpoints. Equal bounds keep returning their common value. These corrections can change seeded results without changing draw order. [Tests](../Redzen.Tests/Numerics/Distributions/Double/UniformDistributionTests.cs) include signed and unsigned spans of 65 elements.
 
-**Tests.** [Common statistical checks](../Redzen.Tests/Random/RandomSourceTests.cs) now [allow the upper bound](../Redzen.Tests/Random/RandomTestUtils.cs) for NonZero, HighRes and unsigned 64-bit integers rounded to double. [Base tests](../Redzen.Tests/Random/RandomSourceBaseTests.cs) check Half endpoints, script the low end of HighRes and call `NextInt()` for its minimum.
+**Tests.** [Statistical checks](../Redzen.Tests/Random/RandomSourceTests.cs) [allow the maximum](../Redzen.Tests/Random/RandomTestUtils.cs) for NonZero, HighRes and `ulong` rounded to double. [Scripted draws](../Redzen.Tests/Random/RandomSourceBaseTests.cs) check midpoints, refill bits and subnormals. [XorShift seed 4](../Redzen.Tests/Random/XorShiftRandomTests.cs) checks rounding and the next word.
 
 ## Half precision on the legacy generator
 
