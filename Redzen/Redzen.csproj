@@ -29,6 +29,7 @@ Breaking behaviour changes and migration steps are covered in the README under "
 - LightweightList rejects covariant backing arrays. Invalid combined ranges in AsSpan and RemoveRange now throw ArgumentException instead of AggregateException.
 - MeanSquaredDelta returns zero for two empty spans and throws OverflowException for an out-of-range integer result. MathSpan extrema propagate NaN. Clip rejects reversed or NaN bounds.
 - FileByteArray creation replaces the destination after initialisation. Allow space for both files and permission to create and rename in the directory.
+- DefaultRandomSeedSource rejects explicit concurrency levels above 1,024 and caps its processor-based default at 1,024 generators.
 - Check range, capacity and lifetime assumptions for binary search, circular buffers, histograms and streams. Incomplete Base64 integers throw ArgumentException.
 - Rebuild discrete distributions when weights change. Check seeded replay for legacy XorShift, stateless Box-Muller, scaled uniforms, discrete distributions and extreme HighRes inputs.
 - Recheck compact integer counts, fixed-point ordering and parsing, and numerical results.

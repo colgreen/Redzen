@@ -4,19 +4,37 @@ namespace Redzen.Random;
 
 public class DefaultRandomSeedSourceTests
 {
-    [Fact]
-    public void ExcessiveConcurrencyIsRejectedAtConstruction()
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void NonPositiveConcurrencyIsRejectedAtConstruction(int minConcurrencyLevel)
     {
-        Assert.Throws<ArgumentOutOfRangeException>("minConcurrencyLevel",
-            () => new DefaultRandomSeedSource((1 << 27) + 1));
-        Assert.Throws<ArgumentOutOfRangeException>("minConcurrencyLevel",
-            () => new DefaultRandomSeedSource(int.MaxValue));
+        Assert.Throws<ArgumentException>(nameof(minConcurrencyLevel),
+            () => new DefaultRandomSeedSource(minConcurrencyLevel));
+    }
+
+    [Theory]
+    [InlineData(1_025)]
+    [InlineData(65_537)]
+    [InlineData(int.MaxValue)]
+    public void ExcessiveConcurrencyIsRejectedAtConstruction(int minConcurrencyLevel)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(minConcurrencyLevel),
+            () => new DefaultRandomSeedSource(minConcurrencyLevel));
+    }
+
+    [Fact]
+    public void DefaultConstructorCanSupplySeeds()
+    {
+        var source = new DefaultRandomSeedSource();
+        source.GetSeed();
     }
 
     [Theory]
     [InlineData(128)]
     [InlineData(129)]
-    [InlineData(65_537)]
+    [InlineData(513)]
+    [InlineData(1_024)]
     public void AllRoundedSlotsAreInitialised(int minConcurrencyLevel)
     {
         var source = new DefaultRandomSeedSource(minConcurrencyLevel);

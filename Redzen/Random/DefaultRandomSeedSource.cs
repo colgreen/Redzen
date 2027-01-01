@@ -19,45 +19,52 @@ namespace Redzen.Random;
 /// </remarks>
 public sealed class DefaultRandomSeedSource : IRandomSeedSource
 {
+    // Each generator needs a lock and an eight-byte seed. Keep the limit a power of two
+    // so that rounding up an accepted request cannot exceed it.
+    const int MaxConcurrencyLevel = 1_024;
+
     readonly uint _concurrencyLevel;
     readonly Xoshiro256StarStarRandom[] _seedRngArr;
     readonly object[] _lockArr;
     int _roundRobinAcc; // Round robin accumulator.
 
     /// <summary>
-    /// Construct with the default concurrency level.
+    /// Uses the number of processors available to the process as the minimum concurrency
+    /// level, capped at 1,024.
     /// </summary>
     public DefaultRandomSeedSource()
-        : this(Environment.ProcessorCount)
+        : this(Math.Min(Environment.ProcessorCount, MaxConcurrencyLevel))
     {
     }
 
     /// <summary>
     /// Construct with the specified minimum concurrency level.
     /// </summary>
-    /// <param name="minConcurrencyLevel">Minimum concurrency level.</param>
+    /// <param name="minConcurrencyLevel">The minimum number of seed generators to create, from 1 to 1,024 inclusive.</param>
     /// <remarks>
-    /// minConcurrencyLevel must be at least one, an exception is thrown if it is less than 1 (i.e. zero or negative).
-    /// The actual concurrency level is required to be a power of two, thus the actual level is chosen to be the
-    /// nearest power of two that is greater than or equal to minConcurrencyLevel.
-    /// The rounded seed buffer must fit in a byte array.
+    /// The number of generators is the smallest power of two greater than or equal to
+    /// <paramref name="minConcurrencyLevel"/>. Each generator needs an eight-byte seed.
+    /// For example, a minimum of 5 gives 8 generators and requires 64 bytes of seed data.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="minConcurrencyLevel"/> is less than 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="minConcurrencyLevel"/> exceeds 1,024.
+    /// </exception>
     public DefaultRandomSeedSource(int minConcurrencyLevel)
     {
         if(minConcurrencyLevel < 1)
             throw new ArgumentException("Must be at least 1.", nameof(minConcurrencyLevel));
 
-        // At 2^28 slots, eight bytes per seed would overflow a signed array length.
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(minConcurrencyLevel, 1 << 27);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minConcurrencyLevel, MaxConcurrencyLevel);
 
-        // The actual concurrency level is required to be a power of two, thus the actual level is chosen
-        // to be the nearest power of two that is greater than or equal to minConcurrencyLevel.
+        // Rounding up to a power of two lets GetSeed() cycle through the generators with a bit mask.
         int concurrencyLevel = MathUtils.CeilingToPowerOfTwo(minConcurrencyLevel);
         _concurrencyLevel = (uint)concurrencyLevel;
 
-        // Create high quality random bytes to init the seed PRNGs.
+        // Use at most 1 KiB of stack space for the temporary seed buffer.
+        const int stackLimitBytes = 1_024;
         int byteCount = concurrencyLevel * sizeof(ulong);
-        Span<byte> buf = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> buf = byteCount <= stackLimitBytes ? stackalloc byte[byteCount] : new byte[byteCount];
 
         // Note. Generating crypto random bytes can be very slow, relative to a PRNG; we may even have to wait
         // for the OS to have sufficient entropy for generating the bytes.

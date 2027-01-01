@@ -115,7 +115,8 @@ For example, given `double[] values = [1e16, 3, -1e16];`, ordinary addition roun
 - `FileByteArray(filePath)` throws `IOException` for files larger than `int.MaxValue` bytes. The creation overload throws `ArgumentOutOfRangeException` for a negative length before touching the destination.
 - `Base64Utils.FromBase64String` throws `ArgumentException` for invalid or incomplete encoded integers and `ArgumentNullException` for null. `Base64EncodingOutputStream` finalises once and closes the underlying stream even if the final write fails, unless you pass `leaveOpen: true`.
 - `BoolArray` throws `ArgumentNullException` for a null backing array and `ArgumentOutOfRangeException` if the bit count rounded up to a multiple of 32 exceeds `int.MaxValue`.
-- `DefaultRandomSeedSource` throws `ArgumentOutOfRangeException` for concurrency levels above 2²⁷. `DiscreteDistributionUtils.SampleUniformWithoutReplacement` throws the same exception for negative counts or more than `Array.MaxLength` outcomes with a non-empty sample.
+- `DefaultRandomSeedSource(minConcurrencyLevel)` throws `ArgumentOutOfRangeException` above 1,024. The parameterless constructor caps its processor-based default at 1,024 generators. More callers can share the pool.
+- `DiscreteDistributionUtils.SampleUniformWithoutReplacement` throws `ArgumentOutOfRangeException` for negative counts or more than `Array.MaxLength` outcomes with a non-empty sample.
 
 ### Results that can change
 

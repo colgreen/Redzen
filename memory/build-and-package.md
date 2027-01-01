@@ -65,7 +65,7 @@ For a consumer check, use a fresh .NET 8 console project with C# 12, only the lo
 
 **Owner decision · 31 December 2026.** Keep one .NET 8 package and mark the behavioural changes with a major version. The [NuGet version index](https://api.nuget.org/v3-flatcontainer/redzen/index.json) ended at 16.0.0 when checked. Package release notes live in [Redzen.csproj](../Redzen/Redzen.csproj). See the [upgrade guide](../README.md#upgrading-from-1600) for affected callers. The [TimSort notice review](plans/timsort-notices.md) remains deferred. No package was published.
 
-**Verification · 1 January 2027.** Windows x64, SDK 11.0.101, .NET 8.0.34. A clean Release build had zero warnings or errors. Including the [histogram regressions](numerics.md#histogram-test-coverage) and new span methods, 842 tests passed with the deliberate 4 GB TimSort skip in each configuration (default, `DOTNET_EnableAVX2=0`, `DOTNET_EnableHWIntrinsic=0`). A sandboxed restore gave NU1900 when the NuGet index was unreachable. A fresh `dotnet restore Redzen.sln --force --no-http-cache` with network access cleared it.
+**Verification · 1 January 2027.** Windows x64, SDK 11.0.101, .NET 8.0.34. A clean Release build had zero warnings or errors. Including the [seed source limit](random-and-sampling.md#stack-usage-tied-to-caller-input), 848 tests passed with the deliberate 4 GB TimSort skip in each configuration (default, `DOTNET_EnableAVX2=0`, `DOTNET_EnableHWIntrinsic=0`). A sandboxed restore gave NU1900 when the NuGet index was unreachable. A fresh `dotnet restore Redzen.sln --force --no-http-cache` with network access cleared it.
 
 **Compatibility.** The [NuGet 16.0.0 package](https://www.nuget.org/packages/Redzen/16.0.0) passed `dotnet nuget verify --all` with network access and records commit `42861e2`, the local tag. Compare using `dotnet pack Redzen/Redzen.csproj -c Release --no-build` with `EnablePackageValidation=true`, `PackageValidationBaselinePath` pointing to the downloaded package, and both `ApiCompatEnableRuleCannotChangeParameterName` and `ApiCompatEnableRuleAttributesMustMatch` set to true. Standard compatibility passed. Strict mode reported the assembly version change (CP0003) and the new `MathSpan.SumCompensated` and `MeanCompensated` methods (CP0002). Reflection confirmed those two additions only, from 583 to 585 entries including 75 exported types, public and protected members, parameter names, defaults and constraints.
 
@@ -89,6 +89,8 @@ The [packaged upgrade guide](../README.md#upgrading-from-1600) distinguishes beh
 | `HistogramData.LookupBinIndex(1)` on [0,1] with two bins | 2 | 1 |
 | Histogram of `[-1e308, 1e308]` with one or two bins | `IndexOutOfRangeException` in both cases | One bin of width `double.PositiveInfinity` with count 2, or two of width `1e308` with count 1 each |
 | `new FileByteArray(path, -1)` over a two-byte file | `OverflowException`, file truncated to zero bytes | `ArgumentOutOfRangeException`, file still two bytes |
+| `new DefaultRandomSeedSource(1025)` | 2,048 generators | `ArgumentOutOfRangeException` |
+| Parameterless seed source and `RandomDefaults` in a fresh process with `DOTNET_PROCESSOR_COUNT=1025` | 2,048 generators each | 1,024 generators each |
 | `SortUtils.IsSortedAscending<double>` on [2,NaN,1] | True without a comparer, false with the explicit default | Same |
 
 ### Seeded comparisons with 16.0.0
