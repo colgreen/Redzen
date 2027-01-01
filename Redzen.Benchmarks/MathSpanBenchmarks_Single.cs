@@ -56,10 +56,16 @@ public class MathSpanBenchmarks_Single
     }
 
     [Benchmark]
-    public void Sum()
-    {
-        _ = MathSpan.Sum<float>(_data.Span);
-    }
+    public float Sum() => MathSpan.Sum<float>(_data.Span);
+
+    [Benchmark]
+    public float SumCompensated() => MathSpan.SumCompensated<float>(_data.Span);
+
+    [Benchmark]
+    public float Mean() => MathSpan.Mean<float>(_data.Span);
+
+    [Benchmark]
+    public float MeanCompensated() => MathSpan.MeanCompensated<float>(_data.Span);
 
     [Benchmark]
     public void SumOfSquares()

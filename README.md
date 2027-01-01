@@ -83,9 +83,15 @@ The sort is stable. A and C both reported at time 30, so their readings keep the
 
 ## Upgrading from 16.0.0
 
-**Public and protected API signatures are unchanged.** Redzen still ships as one `net8.0` package. If you check the exact assembly version, update it from `16.0.0.0` to `17.0.0.0`.
+**All existing public and protected signatures are unchanged.** Redzen adds two [compensated arithmetic methods](#compensated-sums-and-means) and still ships as one `net8.0` package. If you check the exact assembly version, update it from `16.0.0.0` to `17.0.0.0`.
 
 **The breaking changes are behavioural.** Existing calls can throw new exceptions, produce different results or consume a different number of random draws.
+
+### Compensated sums and means
+
+For `Half`, `float` and `double`, `MathSpan.Sum` and `MathSpan.Mean` keep the fast arithmetic of 16.0.0. Use `MathSpan.SumCompensated` and `MathSpan.MeanCompensated` when accuracy matters more than speed. They track rounding errors in double precision and return the original element type.
+
+For example, given `double[] values = [1e16, 3, -1e16];`, ordinary addition rounds the middle contribution to 4. `MathSpan.SumCompensated<double>(values)` returns 3 and `MathSpan.MeanCompensated<double>(values)` returns 1. Call the mean method directly when the sum might overflow. It can still return a finite mean.
 
 ### Breaking changes and migration
 
@@ -113,7 +119,8 @@ The sort is stable. A and C both reported at time 30, so their readings keep the
 
 ### Results that can change
 
-- `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. Filter NaNs first to ignore them. Recheck exact results for means, even-length medians, `MeanSquaredDelta` and `CircularBufferWithStats<T>` after changes to precision and overflow handling.
+- `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. Filter NaNs first to ignore them. Recheck exact results for even-length medians and `MeanSquaredDelta` after changes to precision and overflow handling.
+- `MathSpan.Mean<decimal>` avoids overflow of the intermediate sum. `CircularBufferWithStats<T>` now maintains a compensated running sum and recalculates it after removing a non-finite value.
 - Histogram counts and lookups now agree at bin boundaries. The maximum belongs to the last bin. Automatic sizing can produce an extra bin at perfect cubes, for example eight bins for 64 non-constant samples, up from seven.
 - Histograms now accept finite samples even when `Max - Min` overflows. If you request a single bin in this case, `Increment` is `double.PositiveInfinity`. Use `Min` and `Max` for the finite bounds.
 - `CompactIntegerList` stores distinct values in order. Input `[1, 1, 2]` now has `Count == 2`. `EnumerableUtils.RangeRandomOrder` with count zero returns an empty sequence.

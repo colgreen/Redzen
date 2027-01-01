@@ -54,10 +54,16 @@ public class MathSpanBenchmarks_Double
     }
 
     [Benchmark]
-    public void Sum()
-    {
-        _ = MathSpan.Sum<double>(_data.Span);
-    }
+    public double Sum() => MathSpan.Sum<double>(_data.Span);
+
+    [Benchmark]
+    public double SumCompensated() => MathSpan.SumCompensated<double>(_data.Span);
+
+    [Benchmark]
+    public double Mean() => MathSpan.Mean<double>(_data.Span);
+
+    [Benchmark]
+    public double MeanCompensated() => MathSpan.MeanCompensated<double>(_data.Span);
 
     [Benchmark]
     public void SumOfSquares()

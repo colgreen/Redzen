@@ -272,7 +272,11 @@ public static class MathSpan
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
     /// <returns>The arithmetic mean, or zero if the span is empty.</returns>
-    /// <remarks>Binary floating-point values are accumulated with compensation in double precision.</remarks>
+    /// <remarks>
+    /// For binary floating-point types, divides <see cref="Sum{T}"/> by the length in the element type.
+    /// Rounding or overflow can affect the result. Use <see cref="MeanCompensated{T}"/> for greater accuracy.
+    /// For <see cref="decimal"/>, the calculation avoids overflow of the intermediate sum.
+    /// </remarks>
     public static T Mean<T>(ReadOnlySpan<T> s)
         where T : struct, IFloatingPoint<T>
     {
@@ -280,36 +284,60 @@ public static class MathSpan
             return T.Zero;
 
         if(typeof(T) == typeof(decimal))
-        {
-            // Split each term into an integer quotient and a remainder. The quotients
-            // fit even if all values are decimal.MaxValue. Remainders total at most n².
-            decimal whole = 0;
-            decimal remainder = 0;
-            foreach(T value in s)
-            {
-                decimal x = decimal.CreateChecked(value);
-                decimal rem = x % s.Length;
-                whole += (x - rem) / s.Length;
-                remainder += rem;
-            }
-
-            return T.CreateChecked(whole + (remainder / s.Length));
-        }
-
-        if(typeof(T) == typeof(double) || typeof(T) == typeof(float) || typeof(T) == typeof(Half))
-        {
-            int length = s.Length;
-            CompensatedSum sum = default;
-            if(typeof(T) != typeof(Half) && Vector.IsHardwareAccelerated && length >= Vector<T>.Count * 4)
-                s = s.Slice(AccumulateVectors(s, ref sum));
-
-            foreach(T value in s)
-                sum.Add(double.CreateChecked(value));
-
-            return T.CreateChecked(sum.Mean(length));
-        }
+            return T.CreateChecked(MeanDecimal(MemoryMarshal.Cast<T, decimal>(s)));
 
         return Sum(s) / T.CreateChecked(s.Length);
+    }
+
+    private static decimal MeanDecimal(ReadOnlySpan<decimal> s)
+    {
+        // Split each term into an integer quotient and a remainder. The quotients
+        // fit even if all values are decimal.MaxValue. Remainders total at most n².
+        decimal whole = 0;
+        decimal remainder = 0;
+        foreach(decimal x in s)
+        {
+            decimal rem = x % s.Length;
+            whole += (x - rem) / s.Length;
+            remainder += rem;
+        }
+
+        return whole + (remainder / s.Length);
+    }
+
+    /// <summary>
+    /// Calculates the arithmetic mean using compensated summation in double precision.
+    /// </summary>
+    /// <typeparam name="T">Binary floating-point element type.</typeparam>
+    /// <param name="s">The span.</param>
+    /// <returns>The arithmetic mean, or zero if the span is empty.</returns>
+    /// <remarks>
+    /// Retains small contributions that <see cref="Mean{T}"/> can lose to rounding.
+    /// The mean can be finite even when <see cref="SumCompensated{T}"/> would overflow.
+    /// </remarks>
+    public static T MeanCompensated<T>(ReadOnlySpan<T> s)
+        where T : struct, IBinaryFloatingPointIeee754<T>
+    {
+        if(s.IsEmpty)
+            return T.Zero;
+
+        return T.CreateChecked(AccumulateCompensated(s).Mean(s.Length));
+    }
+
+    private static CompensatedSum AccumulateCompensated<T>(ReadOnlySpan<T> s)
+        where T : struct, IBinaryFloatingPointIeee754<T>
+    {
+        CompensatedSum sum = default;
+        if((typeof(T) == typeof(double) || typeof(T) == typeof(float))
+            && Vector.IsHardwareAccelerated && s.Length >= Vector<T>.Count * 4)
+        {
+            s = s.Slice(AccumulateVectors(s, ref sum));
+        }
+
+        foreach(T value in s)
+            sum.Add(double.CreateChecked(value));
+
+        return sum;
     }
 
     private static int AccumulateVectors<T>(ReadOnlySpan<T> s, ref CompensatedSum total)
@@ -653,7 +681,11 @@ public static class MathSpan
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The sum of the elements.</returns>
+    /// <returns>The sum of the elements, or zero if the span is empty.</returns>
+    /// <remarks>
+    /// Accumulates in the element type. For binary floating-point types, use
+    /// <see cref="SumCompensated{T}"/> to reduce rounding error.
+    /// </remarks>
     public static T Sum<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
@@ -685,6 +717,23 @@ public static class MathSpan
             sum += s[i];
 
         return sum;
+    }
+
+    /// <summary>
+    /// Calculates the sum using compensated summation in double precision.
+    /// </summary>
+    /// <typeparam name="T">Binary floating-point element type.</typeparam>
+    /// <param name="s">The span.</param>
+    /// <returns>The sum of the elements, or zero if the span is empty.</returns>
+    /// <remarks>
+    /// Retains small contributions that <see cref="Sum{T}"/> can lose to rounding.
+    /// The final sum can still overflow the element type. To calculate a mean,
+    /// use <see cref="MeanCompensated{T}"/> directly.
+    /// </remarks>
+    public static T SumCompensated<T>(ReadOnlySpan<T> s)
+        where T : struct, IBinaryFloatingPointIeee754<T>
+    {
+        return T.CreateChecked(AccumulateCompensated(s).Value);
     }
 
     /// <summary>
