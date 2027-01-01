@@ -74,6 +74,44 @@ public class HistogramDataTests
         Assert.Equal(2, data.GetBinSpan()[0].Frequency);
     }
 
+    [Theory]
+    [InlineData(-2.0, 4.0, 6.0)]
+    [InlineData(-1e308, 1e308, double.PositiveInfinity)]
+    public void OneBinCoversTheFullRange(double min, double max, double expectedWidth)
+    {
+        using var data = HistogramData.BuildHistogramData([min, 0, max], 1);
+        Assert.Equal(1, data.BinCount);
+        Assert.Equal(expectedWidth, data.Increment);
+        Assert.Equal(min, data.Min);
+        Assert.Equal(max, data.Max);
+
+        HistogramBin bin = data.GetBinSpan()[0];
+        Assert.Equal(min, bin.LowerBound);
+        Assert.Equal(max, bin.UpperBound);
+        Assert.Equal(3, bin.Frequency);
+        Assert.Equal(0, data.LookupBinIndex(min));
+        Assert.Equal(0, data.LookupBinIndex(Math.BitDecrement(max)));
+        Assert.Equal(0, data.LookupBinIndex(max));
+    }
+
+    [Fact]
+    public void CoincidentBoundariesLeaveEmptyBins()
+    {
+        // No double lies strictly between these endpoints. The first two
+        // internal boundaries round to 1 and the third rounds to max.
+        double max = Math.BitIncrement(1.0);
+        using var data = HistogramData.BuildHistogramData([1, 1, max], 4);
+
+        Assert.Equal(2, data.LookupBinIndex(1));
+        Assert.Equal(3, data.LookupBinIndex(max));
+        Span<HistogramBin> bins = data.GetBinSpan();
+        Assert.Equal(4, bins.Length);
+        Assert.Equal(0, bins[0].Frequency);
+        Assert.Equal(0, bins[1].Frequency);
+        Assert.Equal(2, bins[2].Frequency);
+        Assert.Equal(1, bins[3].Frequency);
+    }
+
     [Fact]
     public void WideFiniteRange()
     {
@@ -86,6 +124,27 @@ public class HistogramDataTests
         Assert.Equal(0, data.LookupBinIndex(-1));
         Assert.Equal(1, data.LookupBinIndex(0));
         Assert.Equal(1, data.LookupBinIndex(double.MaxValue));
+    }
+
+    [Fact]
+    public void FourBinsWhenTheRangeOverflows()
+    {
+        // The range is 2^1024, but the bin width and all five edges are exactly representable.
+        double width = Math.ScaleB(1.0, 1022);
+        double[] edges = [-2 * width, -width, 0, width, 2 * width];
+        using var data = HistogramData.BuildHistogramData(edges, 4);
+
+        Assert.Equal(width, data.Increment);
+        Span<HistogramBin> bins = data.GetBinSpan();
+        Assert.Equal(4, bins.Length);
+        for(int i=0; i < bins.Length; i++)
+        {
+            Assert.Equal(edges[i], bins[i].LowerBound);
+            Assert.Equal(edges[i + 1], bins[i].UpperBound);
+            Assert.Equal(i, data.LookupBinIndex(edges[i]));
+            Assert.Equal(i == 3 ? 2 : 1, bins[i].Frequency);
+        }
+        Assert.Equal(3, data.LookupBinIndex(edges[^1]));
     }
 
     [Fact]

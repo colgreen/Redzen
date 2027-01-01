@@ -28,8 +28,13 @@ public sealed class HistogramData : IDisposable
     public double Max { get; }
 
     /// <summary>
-    /// The nominal bin width. Rounded bin boundaries can coincide. A constant series has width zero.
+    /// Gets the nominal bin width. A constant series has width zero.
     /// </summary>
+    /// <remarks>
+    /// Rounded bin boundaries can coincide. If a single bin spans a range for which
+    /// <c>Max - Min</c> overflows, its width is <see cref="double.PositiveInfinity"/>.
+    /// Use <see cref="Min"/> and <see cref="Max"/> for the finite bounds.
+    /// </remarks>
     public double Increment { get; }
 
     private HistogramData(
@@ -117,17 +122,26 @@ public sealed class HistogramData : IDisposable
     }
 
     /// <summary>
-    /// Calculate histogram data for the provided span of values, and a histogram bin count calculated using the Rice
-    /// rule, rounding twice the cube root of the sample count down to an integer.
+    /// Builds a histogram using the Rice rule to choose the bin count.
+    /// Take the cube root of the sample count, multiply the result by 2, then round down.
     /// </summary>
     /// <param name="vals">A non-empty span of finite values.</param>
     /// <returns>A new instance of <see cref="HistogramData"/>.</returns>
+    /// <remarks>
+    /// For example, the cube root of 100 is about 4.64. Doubling gives about 9.28, so 100 samples
+    /// yield 9 bins. If all samples are equal, the histogram always uses a single bin.
+    /// </remarks>
     public static HistogramData BuildHistogramData(
         Span<double> vals)
     {
-        // A cube root rounded just below an integer would lose a whole bin on truncation.
+        // Since 2 cubed is 8, 2 * cbrt(n) = cbrt(8 * n).
+        // Use long so that 8 * n cannot overflow for a large span.
         long target = 8L * vals.Length;
         int binCount = (int)Math.Cbrt(target);
+
+        // We want the largest integer whose cube is at most 8 * n. If the cube root
+        // rounded just below an integer, the cast lost a bin. Check the next integer
+        // exactly. For 64 samples, a count of 7 becomes 8 because 8 * 8 * 8 = 512.
         long next = binCount + 1;
         if(next * next * next <= target)
             binCount++;
@@ -136,11 +150,17 @@ public sealed class HistogramData : IDisposable
     }
 
     /// <summary>
-    /// Calculate histogram data for the provided span of values, and the specified number of histogram bins.
+    /// Builds a histogram with the specified number of bins.
     /// </summary>
     /// <param name="vals">A non-empty span of finite values.</param>
     /// <param name="binCount">A positive bin count. A constant series uses a single bin.</param>
     /// <returns>A new instance of <see cref="HistogramData"/>.</returns>
+    /// <remarks>
+    /// Finite samples can span a range that overflows when subtracting the minimum from the maximum.
+    /// For example, with samples <c>[-1e308, 1e308]</c>, two bins each have width <c>1e308</c>.
+    /// With one bin, <see cref="Increment"/> is <see cref="double.PositiveInfinity"/>.
+    /// The bin bounds, frequencies and <see cref="LookupBinIndex"/> remain valid in both cases.
+    /// </remarks>
     /// <exception cref="ArgumentException">The data is empty or contains non-finite values.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The bin count is non-positive or the bin width underflows.</exception>
     public static HistogramData BuildHistogramData(
@@ -159,7 +179,7 @@ public sealed class HistogramData : IDisposable
         // into the next highest bin. Except for the last bin which has interval [low, high].
         double range = max - min;
 
-        // Handle special case where the data series contains a single value.
+        // Equal samples all belong in one bin, regardless of the requested bin count.
         HistogramBin[] binArr;
         if(range == 0.0)
         {
@@ -172,6 +192,7 @@ public sealed class HistogramData : IDisposable
                 0.0);
         }
 
+        // If the range overflowed, divide the endpoints first to recover a finite width for two or more bins.
         double incr = double.IsFinite(range) ? range / binCount : (max / binCount) - (min / binCount);
         if(incr == 0)
             throw new ArgumentOutOfRangeException(nameof(binCount), "The bin width is too small to represent.");
@@ -184,6 +205,7 @@ public sealed class HistogramData : IDisposable
         try
         {
             // Calculate each internal boundary from its position, avoiding accumulated rounding error.
+            // If the range overflowed, interpolate directly between the finite endpoints.
             var bins = binArr.AsSpan(0, binCount);
             double lower = min;
             for(int i=1; i < binCount; i++)

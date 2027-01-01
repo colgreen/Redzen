@@ -14,7 +14,7 @@ Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a fre
 | On that histogram, call `LookupBinIndex(1.0)`. | Returned 2 for a span of length 2. | Construction moved an index of `binCount` back into the last bin. Lookup accepted `Max` but omitted that adjustment. |
 | Build from `[4.0, 4.0]` with two requested bins, then look up 4. | One bin, lookup returned `int.MinValue` in this run. | Lookup divided zero by the zero increment. The particular conversion result should not be relied upon. |
 
-**Batch 3.** Clear the active part of the rented counters before counting. [HistogramDataTests](../Redzen.Tests/Numerics/HistogramDataTests.cs) seeds two counters with 7 and 11 and checks three successive builds. It also checks the exact total on the original 10,000 seeded samples. Before the fix this reported 10,023 in the same process as the smaller regression. Both pass after clearing. Boundary and lifetime fixes are tracked below.
+**Batch 3.** Clear the active counters before counting. [HistogramDataTests](../Redzen.Tests/Numerics/HistogramDataTests.cs) seeds two counters with 7 and 11 and checks three successive builds. In the same process, the seeded 10,000-sample test reported 10,023 observations before the fix and 10,000 afterwards.
 
 ### Bin boundaries and lifetime
 
@@ -26,7 +26,21 @@ The 2026-12-31 review reproduced all three cases above. Further .NET 8 checks fo
 - Two bins from `[0, double.Epsilon]` or `[-double.MaxValue, double.MaxValue]` throw `IndexOutOfRangeException`. The increment underflows to zero or the range overflows. A count of zero also fails inside indexing for `[1,2]`, while constant input accepts even a negative count. The builder now checks these cases before indexing.
 - Previously `Dispose` returned the same array on every call. In an isolated process, build a one-bin histogram for 1 and dispose it twice. Build two more for 2 then 3, keeping both live. The first still had `Min == 2` but its bin lower bound changed to 3. The spans overlapped. Batch 3 now detaches the array with `Interlocked.Exchange` and returns it once. A later `GetBinSpan()` throws. Callers must stop using any existing span before disposal. See also [rental ownership](collections-and-structures.md#rented-arrays-and-random-enumeration). Reuse depends on pool state.
 
-**Batch 3 boundaries.** Both paths now use the same published edges. A direct division picks the candidate bin. If rounding or overflow puts the sample outside it, search for the first strictly greater upper bound. The maximum always uses the final bin, including a constant series. Ten bins over [0,1] now put 0.6 in bin 6. Tests include representable neighbours, invalid input and two bins spanning the finite double range. Empty or non-finite samples, non-positive counts and a width that underflows to zero on non-constant data are rejected. Rounded boundaries can coincide. Both lookup and span access require a live histogram.
+**Batch 3 boundaries.** Counting and lookup share the edges. If rounding or overflow invalidates the calculated index, search for the first upper bound above the sample. The maximum goes in the final bin. Ten bins over [0,1] now put 0.6 in bin 6. The builder rejects empty or non-finite samples, non-positive counts and widths that underflow to zero on non-constant data. Rounded boundaries can coincide. Lookup and span access require a live histogram.
+
+**Owner decision · 1 January 2027.** Accept finite samples when `Max - Min` overflows. Divide before subtracting for two or more bins and interpolate between endpoints for internal edges. A single bin has infinite width, finite bounds and valid lookups.
+
+**Range check.** Windows x64, .NET 8.0.34 Tier 1 inlined `double.IsFinite(range)` as an integer comparison and branch per internal edge. Caching kept the branch. For 10,000 draws of `2 * rng.NextDouble() - 1` from `System.Random(337)`, BenchmarkDotNet means in µs (current, cached, unchanged copy) were 15.94, 15.53, 15.58 with 43 automatic bins and 16.23, 16.53, 16.42 with 256. Neither caching nor a separate trial rejecting overflow before the loop gave a consistent speedup.
+
+### Histogram test coverage
+
+**1 January 2027, Windows x64, .NET 8.0.34.** The 18 [histogram tests](../Redzen.Tests/Numerics/HistogramDataTests.cs) covered every reported branch of the explicit-count builder and `FindBin` with `--collect:"Code Coverage;Format=cobertura"`. Exception cleanup and the automatic count increment did not run. All positive Int32 lengths matched the integer thresholds (bin count reaches k at ⌈k³ / 8⌉) without the increment on this runtime. Substituting `Math.BitDecrement(8d)` for the cube root at length 64 in isolation passed with the correction and failed without it.
+
+**Boundary regressions.** The new tests caught an incorrect width and swapped interpolation weights in temporary copies that passed the original 14 tests.
+
+- One bin over [−2,0,4] or [−1e308,0,1e308] has frequency 3 and width 6 or positive infinity respectively. Lookup includes both endpoints and the value just below the maximum.
+- Four bins over [1,1,`Math.BitIncrement(1d)`] have frequencies [0,0,2,1]. The first two upper bounds round to 1.
+- With w = 2¹⁰²², four bins over [−2w,−w,0,w,2w] have those exact edges and frequencies [1,1,1,2]. Two bins alone cannot detect swapped weights at the midpoint.
 
 ## How the numerical helpers fit together
 
@@ -63,7 +77,7 @@ The original [MathSpan](../Redzen/MathSpan.cs) median tests used small central v
 
 **Input policies.** By owner decision, two empty spans now return zero in `MeanSquaredDelta` for every type, matching `Mean`. Previously integers and decimals threw `DivideByZeroException` and binary floating-point types returned NaN. Lengths must still match. With reversed limits 1 and −1, `Clip<int>` on nine zeroes wrote eight −1s and a final 1 on the 256-bit path. Batch 6 rejects reversed or NaN limits before writing and leaves NaN elements intact. [Order checks](../Redzen.Tests/MathSpanClipTests.cs) exercise lengths around vector boundaries. Batch 6 also corrects XML for `Max`, `Mean`, `SumOfSquares` and the real-value predicates. Negative zero fails both sign-bit checks in all three precisions.
 
-The Release filter for MathSpan, FloatUtils, HistogramData, CircularBufferWithStats and PrimeUtils passed 223 tests in each of the default, `DOTNET_EnableAVX2=0` and `DOTNET_EnableHWIntrinsic=0` configurations. The three `Clip_Inner` helpers used `BeEquivalentTo`, which accepted reversed two-element int, float and double arrays. They now check order. See also [sorting](sorting.md#following-a-three-span-sort).
+The Release filter for MathSpan, FloatUtils, HistogramData, CircularBufferWithStats and PrimeUtils passed 227 tests in each of the default, `DOTNET_EnableAVX2=0` and `DOTNET_EnableHWIntrinsic=0` configurations. The three `Clip_Inner` helpers used `BeEquivalentTo`, which accepted reversed two-element int, float and double arrays. They now check order. See also [sorting](sorting.md#following-a-three-span-sort).
 
 ## Prime helper boundaries
 

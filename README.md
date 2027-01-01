@@ -115,6 +115,7 @@ The sort is stable. A and C both reported at time 30, so their readings keep the
 
 - `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. Filter NaNs first to ignore them. Recheck exact results for means, even-length medians, `MeanSquaredDelta` and `CircularBufferWithStats<T>` after changes to precision and overflow handling.
 - Histogram counts and lookups now agree at bin boundaries. The maximum belongs to the last bin. Automatic sizing can produce an extra bin at perfect cubes, for example eight bins for 64 non-constant samples, up from seven.
+- Histograms now accept finite samples even when `Max - Min` overflows. If you request a single bin in this case, `Increment` is `double.PositiveInfinity`. Use `Min` and `Max` for the finite bounds.
 - `CompactIntegerList` stores distinct values in order. Input `[1, 1, 2]` now has `Count == 2`. `EnumerableUtils.RangeRandomOrder` with count zero returns an empty sequence.
 - `FixedPointDecimal` orders negative values numerically. Re-sort stored values if they relied on the old order. Both parsers now accept `.5` and reject malformed text such as `+` or `1.123456junk`. `TryParse` allows up to six fractional digits. `TryParseTruncate` discards additional digits towards zero and clamps out-of-range values.
 - `PrimeUtils.IsPrime` returns false below 2. `CeilingPrime(0)` and `CeilingPrime(1)` return 2, and inputs 710–718 now return 719.
