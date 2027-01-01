@@ -44,12 +44,13 @@ public sealed class FileByteArray : IDisposable
     /// <summary>
     /// Create a zero-filled byte array file with the specified length (in bytes).
     /// </summary>
-    /// <param name="filePath">The full path to the file.</param>
+    /// <param name="filePath">The full path of the destination file, including the file name.</param>
     /// <param name="length">The length of the byte array.</param>
     /// <remarks>
     /// An existing file is replaced only after the new file has been initialised.
     /// This requires permission to create and rename files in the destination directory.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="filePath"/> resolves to a root directory.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     public FileByteArray(string filePath, int length)
     {
@@ -58,10 +59,17 @@ public sealed class FileByteArray : IDisposable
         _filePath = filePath;
         _length = length;
 
-        // Keep the same handle across the rename, so no further open can fail after replacement.
-        string path = Path.GetFullPath(filePath);
-        string dir = Path.GetDirectoryName(path) ?? throw new ArgumentException("A file name is required.", nameof(filePath));
+        // filePath must include the destination file name. Create the temporary file in the same folder.
+        //   filePath               Path.GetDirectoryName(fullFilePath)
+        //   @"C:\data\bytes.bin"   @"C:\data"
+        //   @"C:\bytes.bin"        @"C:\"
+        //   @"C:\"                 null (the root has no parent folder)
+        string fullFilePath = Path.GetFullPath(filePath);
+        string dir = Path.GetDirectoryName(fullFilePath)
+            ?? throw new ArgumentException("A file name is required.", nameof(filePath));
         string tempPath = Path.Combine(dir, Path.GetRandomFileName());
+
+        // Keep the same handle across the rename, so no further open can fail after replacement.
         FileShare share = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
         _fileStream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.ReadWrite, share);
 
@@ -77,7 +85,7 @@ public sealed class FileByteArray : IDisposable
             }
 
             _fileStream.Flush();
-            File.Move(tempPath, path, overwrite: true);
+            File.Move(tempPath, fullFilePath, overwrite: true);
         }
         catch
         {
