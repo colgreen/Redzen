@@ -85,12 +85,17 @@ public static class Base64Utils
                 throw new ArgumentException("Invalid base64", nameof(s));
             }
 
-            // The rest of the rented buffer may contain bytes from a previous user.
+            // Create a read-only memory stream over the decoded bytes.
+            // The rented array may be larger than the decoded data, so restrict
+            // the stream length to bytesWritten.
             using var ms = new MemoryStream(buff, 0, bytesWritten, writable: false);
             using var reader = new BinaryReader(ms);
 
-            // Each remaining integer requires at least one byte.
+            // Read the number of integers that are encoded in the stream.
             int count = reader.Read7BitEncodedInt();
+
+            // Check the count before allocating the array. Each integer requires at least
+            // one byte, so the count cannot exceed the number of bytes remaining.
             if(count < 0 || count > ms.Length - ms.Position)
                 throw new ArgumentException("Invalid encoded integer count.", nameof(s));
 
