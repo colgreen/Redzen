@@ -2,7 +2,9 @@
 
 Redzen is a general-purpose C# library extracted in part from SharpNEAT for reuse. The [README](../README.md) describes its goals of clean, well-tested, fast and memory-efficient code. The [solution](../Redzen.sln) contains the .NET 8 library, xUnit tests and a BenchmarkDotNet executable. The library project builds NuGet package version 16.0.0.
 
-**Current position** — Lode Working was set up against `160b0ec` on 2026-12-19. No further task or change to Redzen behaviour is agreed. The [Release build and test baseline](build-and-package.md#setup-baseline) records 579 passing tests and one deliberate skip. The additional checks below were separate from that suite.
+**Current focus · 1 January 2027** — [Select the first fixes for review](plans/release-bugfixes.md#first-pass). The findings describe the code on `main`. The separate `fixes-20261231` branch holds candidate changes. Agree which small fixes to bring across first, then discuss the remaining items one at a time. Keep Redzen in one package for this release and consider a split afterwards.
+
+The [release baseline](build-and-package.md#single-package-release-baseline) at `e46e3d1` records 579 passing tests, one deliberate skip and three working README examples against the local package. The review used separate .NET 8 checks to examine cases outside the suite.
 
 ## Finding your way
 
@@ -13,13 +15,13 @@ Start with the [subject map](map.md) and [terminology](terminology.md). The [pro
 
 ## Findings to know before making changes
 
-- **Possible data loss.** [FileByteArray creation](io.md#file-creation-can-truncate-the-destination) truncated a disposable file before failing at 16,385 bytes.
-- **Incorrect results.** [Histogram counts and lookup](numerics.md#histograms-and-pooled-counts) can depend on previous pool contents or return invalid indices. [Box-Muller](random-and-sampling.md#what-stateless-means-for-box-muller) can reuse a sample from a different random source. [Base64 and stream boundaries](io.md#two-base64-formats) also have gaps in test coverage.
-- **Release metadata.** The package declares MIT. The [TimSort source notices and root licence](build-and-package.md#timsort-notices) differ on which files they describe. The intended package notices remain open.
+- **Data loss and stale bytes.** [FileByteArray creation](io.md#file-creation-can-truncate-the-destination) truncated a disposable file before failing at 16,385 bytes. [MemoryBlockStream](io.md#truncated-bytes-can-reappear) can expose truncated bytes. [Incomplete Base64 integers](io.md#two-base64-formats) can come from a previous rental.
+- **Pool ownership.** [Histogram counts and lookup](numerics.md#histograms-and-pooled-counts) can depend on previous pool contents or return invalid indices. [Returning an array twice](collections-and-structures.md#rented-arrays-and-random-enumeration) can give two live callers the same storage.
+- **Possible hang.** Repeated short byte fills can leave the [obsolete XorShift generator](random-and-sampling.md#half-precision-on-the-legacy-generator) producing only zeroes. Box-Muller would keep retrying with that source.
+- **Incorrect results.** [Box-Muller](random-and-sampling.md#what-stateless-means-for-box-muller) can reuse a sample from a different source. [Finite weights](random-and-sampling.md#finite-weights-can-produce-invalid-distributions) can produce invalid probabilities. [Even medians](numerics.md#overflow-and-scalar-agreement) can overflow and [fixed-point comparisons](collections-and-structures.md#fixed-point-ordering-and-parsing) reverse negative pairs.
+- **Release metadata.** The package declares MIT. The [TimSort source notices and root licence](build-and-package.md#timsort-notices) differ on which files they describe. The owner deferred this question to a later release.
 
-## Possible follow-up
+## Related plans
 
-- **Proposed** — [File creation and data integrity](plans/data-integrity.md) prioritises the file and histogram findings.
-- **Proposed** — [TimSort source and package notices](plans/timsort-notices.md) describes the evidence needed before a release decision.
-
-Neither proposal is active. The findings, including smaller contract discrepancies, are recorded under their subjects independently of these drafts.
+- **For review** — [File creation and data integrity](plans/data-integrity.md) covers the replacement policy, the risk to existing files and checks for pooled storage and streams.
+- **Deferred** — [TimSort source and package notices](plans/timsort-notices.md) retains the evidence and next steps for a later release.

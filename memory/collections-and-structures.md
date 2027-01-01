@@ -8,9 +8,17 @@ A span still points to its original storage if the list resizes. Reacquire it af
 
 **Open count boundary.** The two-argument `SetInternalArray` comments allow `count == items.Length`. The unsigned comparison rejects equality. Passing a two-element array and count 2 threw `ArgumentOutOfRangeException` during setup. The single-argument overload uses the full array. [LightweightListTests](../Redzen.Tests/Collections/LightweightListTests.cs) checks the full array via that overload and 7 of 10 via the other, leaving equality undecided.
 
+**Other .NET 8 boundaries.** `SetInternalArray([], 0)` also throws. On a `LightweightList<object>`, `SetInternalArray(new string[] { "a", "b" }, 1)` succeeds through array covariance. `AsSpan()` then throws `ArrayTypeMismatchException`, as does `Add(2)`, which leaves `Count` at 2. Rejecting incompatible backing arrays up front would prevent publishing a count for a failed write. Check both setters. The separate test expecting `AsSpan(0)` to throw on an empty list is explicit.
+
+There is also a loss of live data. With a three-string backing array `["a","b","c"]` and count 2, `Insert(0, 3)` on the object list shifted the entries before throwing. The list now held `["a","a"]`. Check both contents and count after rejection. On a separate one-item list, `AsSpan(1, 1)` and `RemoveRange(1, 1)` threw `AggregateException` for an invalid range. Review exception compatibility before standardising these checks.
+
+[SearchUtils.BinarySearch](../Redzen/SearchUtils.cs) on a subrange returns the complement of the end of the **range** for a high miss. Searching `[1,2,3,4]` at index 1, length 1 for 10 returned `~2`. Its XML describes `~list.Count`. Invalid ranges lack consistent validation, for example length −1 at index 1 returned `~1`. Preserve the distinction between whole-list and subrange insertion positions.
+
 ## Rented arrays and random enumeration
 
 [RentedArray<T>](../Redzen/Buffers/RentedArray.cs) is a disposable value type. It rents storage from the shared pool and exposes exactly the requested length. Copying the struct copies its reference to the same array. Keep one owner, initialise the elements you need and dispose once after the last use of the span. The [tests](../Redzen.Tests/Buffers/RentedArrayTests.cs) cover length and negative requests. [Histogram counts](numerics.md#histograms-and-pooled-counts) and [integer decoding](io.md#two-base64-formats) rent directly and illustrate why both initialisation and logical length matter.
+
+**Overlapping rentals observed.** In a separate .NET 8 process, copy a three-element rental of a fresh struct type, dispose both copies, then rent two more of that size and type. Their spans overlapped. Writing 123 to one was visible through the other. Disposing `default(RentedArray<int>)` threw `ArgumentNullException`. Guarding only one struct copy cannot protect other copies. A shared owner would affect allocation and compatibility. [HistogramData](numerics.md#bin-boundaries-and-lifetime) has the related repeated-disposal problem on a reference type. Isolate tests that return an array twice so the shared pool cannot affect other tests.
 
 [EnumerableUtils.RangeRandomOrder](../Redzen/Linq/EnumerableUtils.cs) rents a range of integers when enumeration starts. It picks a remaining index via [IRandomSource](../Redzen/Random/IRandomSource.cs), fills that slot with the last remaining value and yields the picked value. This omits half of a Fisher–Yates swap because the yielded item is no longer needed. The iterator returns the array in `finally` on completion or disposal.
 
@@ -25,8 +33,22 @@ A span still points to its original storage if the list resizes. Reacquire it af
 
 **Open indexing and exhaustion rules.** The base indexer documentation describes a setter, but the declaration only has a getter. It checks the head only when the physical index wraps. With capacity 3 and only 42 enqueued, index 1 returned 0 at length 1 during setup. No second live item existed. Separately, [Int32Sequence.Next](../Redzen/Structures/Int32Sequence.cs) documents wrapping to zero at `int.MaxValue`. Its guard throws `InvalidOperationException` before returning that value. This matters for callers relying on ID continuity or uniqueness.
 
+### Ring state after removal or rejection
+
+- With capacity 3 enqueue 42 and 47, then pop. Reading index 1 still returned 47. With capacity 1 and one item, index 1 returned the live item again. Capacity 0 was accepted, the first enqueue threw and `Length` became 1. Check the logical index before translating it to a physical slot.
+- With keyed capacity 2, enqueue `(A,1)`, `(B,2)`, then `(B,3)`. The last call threw `ArgumentException` after evicting A. The base view contained `[(B,2),(B,3)]` and lookup returned 2. Popping removed the lookup for the remaining B. Capacity 3 also retained the rejected item. Test both enqueue overloads, including reuse of a key that is itself about to be evicted.
+- With stats capacity 3, enqueue `1e16` and 1, then dequeue. The remaining value was 1 but sum and mean were 0. With NaN instead of `1e16` both stayed NaN. Subtracting cannot recover lost precision or remove NaN. Decide what numerical accuracy to promise between recomputations. For comparison, 150,000 small integer operations with distinct keys across capacities 2–16 agreed with a list model for live data, lengths, sum and mean.
+
 ## Compact representations
 
 - [BoolArray](../Redzen/Structures/BoolArray.cs) stores 32 bits per integer. Its public length includes rounded-up bits, which can be indexed. See [BoolArrayTests](../Redzen.Tests/Structures/BoolArrayTests.cs).
 - [CompactIntegerList](../Redzen/Structures/Compact/CompactIntegerList.cs) groups sequential IDs into 1,024-bit chunks. Its stated use is storing search results. Ordered, distinct input appears to be assumed. Repeated IDs in one chunk set one bit while `Count` retains the input count. The constructor does not specify a duplicate policy.
 - [FixedPointDecimal](../Redzen/Structures/Compact/FixedPointDecimal.cs) packs presence, sign and magnitude into 32 bits. The constructor and `Value` support six decimal places and a maximum magnitude of 1073.741823. The summary also mentions four places, as does the rescaling comment. No dedicated tests were found for either compact type.
+
+**Integer list checks.** `[10,10,11]` reported count 3 but yielded `[10,11]` and `[11,10]` in reverse. `[2,1]` threw `IndexOutOfRangeException` and `[1,3,2]` was reordered. Require ordered distinct inputs or define how to handle the others. Check the 31/32 and 1,023/1,024 offsets in both directions. Separately, by inspection, rounding a `BoolArray` request above 2,147,483,616 bits up to the next word makes `Length` overflow an `int`. Check the word-array overload too. No large allocation was required to identify the limit.
+
+### Fixed-point ordering and parsing
+
+On .NET 8, `FixedPointDecimal.Compare(new(-2m), new(-1m))` returned **1**. All four relational operators use this comparison. Moving the stored sign bit into the high bit of an integer keeps negative magnitudes in ascending order. Compare with native decimals across negative pairs, mixed signs, zero and the endpoints. Keep the current null ordering distinct from comparisons of present values.
+
+Both `TryParse` and `TryParseTruncate` threw `IndexOutOfRangeException` on `"."` and `".5"` because they index the empty integer part. Both accepted `"+"` as zero and `"-+1"` as −1. The truncating method accepted `"1.123456junk"` as 1.123456, clamped `"4294"` to 1073.741823 but returned false for `"4295"` and `"-5000"`. It drops the extra suffix before checking digits and parses the scaled integer as `uint` before clamping. Its XML promises clamping and four fractional places, while `"1.1234567"` retained six. Decide the grammar and scale explicitly.

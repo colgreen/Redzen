@@ -16,6 +16,16 @@ Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a fre
 
 [HistogramDataTests](../Redzen.Tests/Numerics/HistogramDataTests.cs) checks approximate bounds and a lower limit on each frequency for 10,000 seeded samples. Excess counts can pass those checks. It does not assert the total or call lookup. The in-range lookup rule for a constant series needs to be made explicit. No correction is recorded as agreed.
 
+### Bin boundaries and lifetime
+
+The 2026-12-31 review reproduced all three cases above. Further .NET 8 checks found these separate problems.
+
+- In a fresh process, construct and dispose a two-bin histogram for `[0,1]` three times on the same thread. The counts were `[1,1]`, `[2,2]` and `[3,3]`. No explicit pool manipulation was needed. Fully enumerating [RangeRandomOrder](collections-and-structures.md#rented-arrays-and-random-enumeration) with start 10, count 2 and seed 42 just before the next construction gave `[12,12]`. Start −10 led to `ArgumentOutOfRangeException` for a negative frequency. Both methods use the same pool. A regression should control the counter state as well as exercising repeated calls.
+- For the automatic bin count, try one 1 and otherwise zeroes, with clean counters. At lengths 64, 125 and 1,000 the counts were 7, 9 and 19. The intended expression `2 × ∛n` is exactly 8, 10 and 20 respectively. The cast truncates a slightly low `Math.Pow` result. Test perfect cubes separately from deciding how to round other sizes.
+- After clearing the counters, build ten bins from `[0, 0.6, 1]`. Both counting and lookup put 0.6 in bin **5**, whose exclusive upper bound is 0.6. Bin **6** starts at 0.6. The last upper bound is 0.9999999999999999. Bounds use repeated addition while indexing uses division. Clamping the maximum alone leaves this mismatch. Check each published boundary and its representable neighbours.
+- Two bins from `[0, double.Epsilon]` or `[-double.MaxValue, double.MaxValue]` throw `IndexOutOfRangeException`. The increment underflows to zero or the range overflows. A count of zero also fails inside indexing for `[1,2]`, while constant input accepts even a negative count. Decide how to handle unrepresentable intervals, non-finite values and invalid counts before indexing.
+- `Dispose` returns the same array on every call. In an isolated process, build a one-bin histogram for 1 and dispose it twice. Build two more for 2 then 3, keeping both live. The first still had `Min == 2` but its bin lower bound changed to 3. The spans overlapped. See also [rental ownership](collections-and-structures.md#rented-arrays-and-random-enumeration). Reuse depends on pool state.
+
 ## How the numerical helpers fit together
 
 - [MathSpan](../Redzen/MathSpan.cs) implements operations over contiguous data. For example, `MinMax` uses `Vector<T>` when accelerated, supported and at least two vectors long, then handles remaining elements individually. Otherwise it scans the entire span. Exercise lengths around the vector boundary, including a remainder. Compare [double](../Redzen.Tests/MathSpanDoubleTests.cs), [single](../Redzen.Tests/MathSpanSingleTests.cs) and [integer](../Redzen.Tests/MathSpanInt32Tests.cs) tests with a [benchmark workload](../Redzen.Benchmarks/MathSpanBenchmarks_Double.cs).
@@ -23,6 +33,28 @@ Each [HistogramBin](../Redzen/Numerics/HistogramBin.cs) records bounds and a fre
 - [NumericsUtils.StochasticRound](../Redzen/Numerics/NumericsUtils.cs) rounds to the floor plus one with probability equal to the fractional part. This preserves the expected value when summing many rounded samples. The comments attribute the separate double overload to .NET 7 measurements. Check [tests](../Redzen.Tests/Numerics/NumericsUtilsTests.cs) and [benchmarks](../Redzen.Benchmarks/NumericsUtilsBenchmarks_Double.cs) before assuming the performance difference persists.
 - [MathUtils](../Redzen/MathUtils.cs) provides powers of two and ceiling logarithms. [Random source construction and range selection](random-and-sampling.md#seeds-and-integer-ranges) depend on them. See [MathUtilsTests](../Redzen.Tests/MathUtilsTests.cs).
 
+### Overflow and scalar agreement
+
+The [MathSpan](../Redzen/MathSpan.cs) median tests use small central values. For an even count, addition happens in the element type before averaging. The exact middle value can be representable even if the sum is not.
+
+| .NET 8 Release input | Observed | Mathematical result |
+| --- | --- | --- |
+| `MedianOfSortedIntegers<int>` of two `int.MaxValue` values | −1 | 2,147,483,647 |
+| `MedianOfSortedIntegers<byte>([200,220])` | 82 | 210 |
+| `MedianOfSorted` of two identical maximum finite values | Positive infinity for Half, float and double. Overflow for decimal. | The input value |
+| `MeanSquaredDelta<int>([40000,40000], [0,0])` | −547,483,648 | 1,600,000,000 |
+| `Mean<Half>` of 4,096 ones | 0.5 | 1 |
+
+Preserve the existing −0.5 for the median of `[long.MinValue,long.MaxValue]` when addressing overflow. Converting each to double before adding would lose that half. For reductions, decide which intermediate overflow and rounding guarantees to make. `Mean` and `MeanSquaredDelta` accumulate and convert the length in `T`. Even two zero-filled byte spans of length 256 throw during length conversion in the latter.
+
+**Open NaN rule.** With doubles `[0,-42,2,3,4,NaN,6,7]`, `Min` and the minimum from `MinMax` were 0 with 128- or 256-bit vectors and −42 with `DOTNET_EnableHWIntrinsic=0`. A NaN in a later vector can discard a finite extreme in the same lane. Decide whether to ignore or propagate NaNs consistently, including `Max`. For comparison, finite integer-valued doubles at lengths 1–129 matched scalar calculations for extrema, sums, squares, squared deltas, clipping and multiplication in all three runs.
+
+**Input policies.** Two empty spans give `DivideByZeroException` in `MeanSquaredDelta<int>` and NaN for Half and double, while `Mean` explicitly returns zero for empty input. With reversed limits 1 and −1, `Clip<int>` on nine zeroes wrote eight −1s and a final 1 on the 256-bit path. The vector and scalar tests apply the limits in a different order. Specify the response to invalid intervals and empty means. The XML return descriptions also call `Max` a minimum, `Mean` and `SumOfSquares` a sum of elements, and `FloatUtils.IsPositiveReal` a non-negative check.
+
+The Release filter `FullyQualifiedName~Redzen.MathSpan|FullyQualifiedName~Redzen.FloatUtils|FullyQualifiedName~Redzen.Numerics.HistogramDataTests` passed all 160 tests both with `DOTNET_EnableAVX2=0` and with hardware intrinsics disabled. The three `Clip_Inner` helpers use `BeEquivalentTo`. In this project that accepted reversed two-element int, float and double arrays. Use an ordered comparison for clipping as for [sorting](sorting.md#following-a-three-span-sort).
+
 ## Prime helper boundaries
 
 [PrimeUtils](../Redzen/PrimeUtils.cs) advertises the smallest prime at or above a non-negative input. The table starts with 1, ends at 709 and is used below 719. The search above the table starts only at 719. In setup, `IsPrime(1)` returned true and `CeilingPrime(710)` threw `InvalidOperationException`. By inspection, 0 and 1 both map to 1 and inputs 710 through 718 exhaust the table. The reason for including 1 is unclear. No dedicated prime fixture was found in [the test project](../Redzen.Tests/).
+
+Against a sieve through 100,003, the only `CeilingPrime` discrepancies for 0–100,000 were 0, 1 and the full 710–718 gap. The only `IsPrime` discrepancy over that range was 1. `IsPrime(-9)`, `IsPrime(-3)` and `IsPrime(-1)` also returned true. The odd branch skips the divisor loop for these inputs. `CeilingPrime` rejects negatives explicitly. Check 2, 709, 719 and `int.MaxValue` as passing controls.
