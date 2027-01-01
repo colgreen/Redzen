@@ -93,6 +93,8 @@ For `Half`, `float` and `double`, `MathSpan.Sum` and `MathSpan.Mean` keep the fa
 
 For example, given `double[] values = [1e16, 3, -1e16];`, ordinary addition rounds the middle contribution to 4. `MathSpan.SumCompensated<double>(values)` returns 3 and `MathSpan.MeanCompensated<double>(values)` returns 1. Call the mean method directly when the sum might overflow. It can still return a finite mean.
 
+The correction itself can lose precision. Results can vary with the order of addition and the hardware vector width. If an intermediate double sum overflows, rescaling can round very small terms to zero. In `CircularBufferWithStats<T>`, removing large values can leave a running sum that differs from summing the remaining values afresh.
+
 ### Breaking changes and migration
 
 | API | What changes in 17.0.0 | What to do |

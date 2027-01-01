@@ -42,6 +42,10 @@ As before, exclude null and NaN keys from TimSort and IntroSort. For these value
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Redzen.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\README.md">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>

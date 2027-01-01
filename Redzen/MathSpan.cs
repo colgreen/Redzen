@@ -314,6 +314,7 @@ public static class MathSpan
     /// <remarks>
     /// Retains small contributions that <see cref="Mean{T}"/> can lose to rounding.
     /// The mean can be finite even when <see cref="SumCompensated{T}"/> would overflow.
+    /// The same limits on precision and addition order apply as for <see cref="SumCompensated{T}"/>.
     /// </remarks>
     public static T MeanCompensated<T>(ReadOnlySpan<T> s)
         where T : struct, IBinaryFloatingPointIeee754<T>
@@ -727,6 +728,8 @@ public static class MathSpan
     /// <returns>The sum of the elements, or zero if the span is empty.</returns>
     /// <remarks>
     /// Retains small contributions that <see cref="Sum{T}"/> can lose to rounding.
+    /// The order of additions can vary with the vector width and affect the result.
+    /// Scaling after intermediate overflow can round very small doubles to zero.
     /// The final sum can still overflow the element type. To calculate a mean,
     /// use <see cref="MeanCompensated{T}"/> directly.
     /// </remarks>

@@ -12,6 +12,8 @@ namespace Redzen.Structures;
 /// <remarks>
 /// Uses a compensated double sum to limit rounding error. The sum is recomputed when
 /// the head wraps or a removal involves a non-finite value or a previously overflowing sum.
+/// The correction can itself lose precision. After large values leave the buffer,
+/// the running sum can differ from a fresh sum of the remaining values.
 /// Both statistics are zero when the buffer is empty.
 /// </remarks>
 /// <typeparam name="T">The buffer element type.</typeparam>
