@@ -161,7 +161,7 @@ public sealed class MemoryBlockStream : Stream
         int endPos = _position + buffer.Length;
         if(endPos < 0) throw new IOException("Stream was too long.");
 
-        EnsureCapacity(endPos, _position);
+        EnsureCapacity(endPos, gapEndExclusive: _position);
         if(buffer.IsEmpty)
         {
             _length = Math.Max(_length, _position);
@@ -198,7 +198,7 @@ public sealed class MemoryBlockStream : Stream
         if(endPos < 0) throw new IOException("Stream was too long.");
 
         // Ensure there is capacity to write the byte into.
-        EnsureCapacity(endPos, _position);
+        EnsureCapacity(endPos, gapEndExclusive: _position);
 
         // Write the byte into the stream.
         int blkIdx = _position / _blockSize;
@@ -248,7 +248,7 @@ public sealed class MemoryBlockStream : Stream
 
         int newLength = (int)value;
         if(newLength > _length)
-            EnsureCapacity(newLength, newLength);
+            EnsureCapacity(newLength, gapEndExclusive: newLength);
 
         _length = newLength;
 
@@ -311,15 +311,15 @@ public sealed class MemoryBlockStream : Stream
         base.Dispose(disposing);
     }
 
-    // Initialise only the gap in existing blocks. New blocks are already zeroed.
-    private void EnsureCapacity(int value, int clearTo)
+    private void EnsureCapacity(int requiredCapacity, int gapEndExclusive)
     {
-        if(clearTo > _length)
-            ClearGap(clearTo);
+        // Fill the gap before allocating blocks, since new blocks already contain zeroes.
+        if(gapEndExclusive > _length)
+            ZeroFillGap(gapEndExclusive);
 
-        if(value > Capacity)
+        if(requiredCapacity > Capacity)
         {
-            int blockCount = ((value - 1) / _blockSize) + 1;
+            int blockCount = ((requiredCapacity - 1) / _blockSize) + 1;
             while(_blockList.Count < blockCount)
                 _blockList.Add(new byte[_blockSize]);
         }
@@ -407,11 +407,18 @@ public sealed class MemoryBlockStream : Stream
             _length = _position;
     }
 
-    private void ClearGap(int end)
+    /// <summary>
+    /// Zeroes the part of <c>[_length, gapEndExclusive)</c> in existing blocks
+    /// so that extending a truncated stream cannot expose discarded bytes.
+    /// </summary>
+    /// <param name="gapEndExclusive">
+    /// The start of the pending write, or the new length when extending with <see cref="SetLength"/>.
+    /// </param>
+    private void ZeroFillGap(int gapEndExclusive)
     {
         int blockIdx = _length / _blockSize;
         int blockOffset = _length % _blockSize;
-        int remaining = end - _length;
+        int remaining = gapEndExclusive - _length;
 
         while(remaining > 0 && blockIdx < _blockList.Count)
         {

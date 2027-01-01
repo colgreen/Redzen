@@ -32,7 +32,9 @@ The [README project map](../README.md#redzen-project-map) lists [NonClosingStrea
 | Write an empty array slice or span | `[1,2,3]` | `[1,0,0]` |
 | `SetLength(4)` | `[1,0,0,0]` | `[1,0,0,0]` |
 
-The regression checks now match the right column. Both positioning methods are covered, with and without `Trim`. Only retained blocks need clearing, and only between the old length and the next write or requested length. Fresh blocks already contain zeroes.
+The regression checks now match the right column. Both positioning methods are covered, with and without `Trim`.
+
+In the first row, `ZeroFillGap` clears offsets 1 and 2 before the write stores 9 at offset 3. In the last row, `SetLength(4)` also clears offset 3. [MemoryBlockStream](../Redzen/IO/MemoryBlockStream.cs) clears only the portion of the gap in retained blocks. It allocates any new blocks afterwards because they already contain zeroes.
 
 **Stream limits.** A current-relative seek of −4,294,967,296 used to succeed because of an early cast. Seeks now check the full 64-bit result before changing position. Invalid block sizes are rejected at construction. `SetLength` on a closed stream throws `ObjectDisposedException` like the other mutating methods. `ToArray` can still copy the final contents.
 
