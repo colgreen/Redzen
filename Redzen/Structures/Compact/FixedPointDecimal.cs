@@ -3,21 +3,28 @@
 namespace Redzen.Structures.Compact;
 
 /// <summary>
-/// A fixed point decimal data type that has the following qualities:
-///
-/// 1) Uses a Int32 to hold the value (4 bytes versus the native decimal's 16 bytes).
-/// 2) Defines a fixed number of six digits after the decimal place.
-/// 3) Allows a null value to be represented, requiring a single bit to allocated for this.
-///
-/// The range of FixedPointDecimal is -1,073.741823 to 1,073.741823. This can therefore
-/// represent all possible values in the SQL data type decimal(9,6).
-///
-/// Fixed point maths also has the benefit of allowing for far simpler/faster comparison.
+/// Represents a nullable fixed-point number with six decimal places.
+/// Each instance occupies four bytes.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Values range from <c>-1073.741823</c> to <c>1073.741823</c>, inclusive.
+/// This type can represent every SQL <c>decimal(9,6)</c> value exactly.
+/// The default value is <see cref="Null"/>.
+/// </para>
+/// <para>
+/// One bit indicates whether a value is present and one bit stores the sign.
+/// The remaining 30 bits store the magnitude in millionths. The largest 30-bit
+/// unsigned integer is 1,073,741,823, which represents <c>1073.741823</c>.
+/// </para>
+/// </remarks>
 public readonly struct FixedPointDecimal
 {
     const uint MaxSignificand = 1_073_741_823u;
     const string __RangeScaleExceptionMsg = "decimal is outside the range and/or scale of a FixedPointDecimal.";
+
+    // Indexed by decimal scale. Each factor converts the significand to millionths.
+    static readonly ulong[] __scaleFactors = [1_000_000, 100_000, 10_000, 1_000, 100, 10, 1];
 
     /// <summary>
     /// Public static instance of a null FixedPointDecimal.
@@ -32,89 +39,38 @@ public readonly struct FixedPointDecimal
     readonly UInt32 _data;
 
     /// <summary>
-    /// Construct FixedPointDecimal from the provided nullable decimal.
+    /// Constructs a fixed-point number from a nullable decimal.
     /// </summary>
     /// <param name="val">The value to convert.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The magnitude of <paramref name="val"/> exceeds 1073.741823 or its scale exceeds six,
+    /// including any trailing fractional zeros.
+    /// </exception>
     public FixedPointDecimal(decimal? val)
     {
-        // Test for null.
         if(!val.HasValue)
-        {   // Unset hasvalue bit.
+        {
             _data = 0;
             return;
         }
 
-        // Get underlying bits
+        decimal value = val.Value;
         Span<int> bits = stackalloc int[4];
-        decimal.GetBits(val.Value, bits);
+        decimal.GetBits(value, bits);
 
-        // Check high significand bytes .
-        if(bits[1] != 0 || bits[2] != 0)
+        // The significand must fit in the low 32 bits before rescaling.
+        int scale = value.Scale;
+        if(bits[1] != 0 || bits[2] != 0 || scale >= __scaleFactors.Length)
             throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
 
-        // Read significand.
-        uint significand = (uint)bits[0];
+        // Multiply in 64 bits so an out-of-range value cannot wrap before the check.
+        ulong significand = (uint)bits[0] * __scaleFactors[scale];
+        if(significand > MaxSignificand)
+            throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
 
-        // Read exponent and sign bit.
-        uint tmp = (uint)bits[3];
-
-        // Get exponent.
-        uint exponent = (tmp & 0x00FF0000u) >> 16;
-
-        // Check the value is within range and precision of a FixedDecimal;
-        // Rescale the significand based on the value having six decimal places.
-        switch(exponent)
-        {
-            case 0:
-                if(significand > 1073u)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                significand *= 1000000u;
-                break;
-            case 1:
-                if(significand > 10737u)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                significand *= 100000u;
-                break;
-            case 2:
-                if(significand > 107374u)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                significand *= 10000u;
-                break;
-            case 3:
-                if(significand > 1073741u)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                significand *= 1000u;
-                break;
-            case 4:
-                if(significand > 10737418u)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                significand *= 100u;
-                break;
-            case 5:
-                if(significand > 107374182u)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                significand *= 10u;
-                break;
-            case 6:
-                if(significand > MaxSignificand)
-                    throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(val), __RangeScaleExceptionMsg);
-        }
-
-        // Store significand and HasValue bit.
-        _data = 0x80000000 | significand;
-
-        // Store sign bit (we explicitly convert -0 to +0, although decimal already does this).
-        if((tmp & 0x80000000) != 0 && significand !=0)
+        // Set the HasValue bit and store the sign only for nonzero values.
+        _data = 0x80000000u | (uint)significand;
+        if(decimal.IsNegative(value) && significand != 0)
             _data |= 0x40000000;
     }
 
@@ -272,29 +228,35 @@ public readonly struct FixedPointDecimal
     }
 
     /// <summary>
-    /// Converts the string representation of a number to its FixedPointDecimal equivalent.
-    /// A return value indicates whether the conversion succeeded or failed.
+    /// Attempts to parse a string as a <see cref="FixedPointDecimal"/>.
     /// </summary>
-    /// <param name="s">A number with at most six fractional digits. An optional sign, a decimal point
-    /// and surrounding whitespace are allowed. At least one ASCII digit is required.</param>
-    /// <param name="result">Upon success contains the <see cref="FixedPointDecimal"/> equivalent of the value of <paramref name="s"/>.</param>
-    /// <returns><c>true</c> if <paramref name="s"/> could be parsed into a <see cref="FixedPointDecimal"/> instance.</returns>
+    /// <param name="s">The string representation of the number to parse.</param>
+    /// <param name="result">The parsed value on success, or <see cref="Null"/> on failure.</param>
+    /// <returns><c>true</c> if the conversion succeeds, otherwise <c>false</c>.</returns>
+    /// <remarks>
+    /// The input must contain at least one ASCII digit. A leading sign and surrounding whitespace
+    /// are permitted. The decimal separator is always a period, regardless of the current culture.
+    /// The conversion fails if the number is outside the supported range or has more than six
+    /// fractional digits.
+    /// </remarks>
     public static bool TryParse(string s, out FixedPointDecimal result)
     {
         return InternalTryParse(s, out result, false);
     }
 
     /// <summary>
-    /// Converts the string representation of a number to its FixedPointDecimal equivalent.
-    /// A return value indicates whether the conversion succeeded or failed.
-    /// Values outside the range of a FixedPointDecimal are truncated to the min or max values
-    /// for FixedPointDecimal as appropriate. Extra digits after the sixth fractional digit are
-    /// discarded towards zero. The entire string must still be a valid number.
+    /// Attempts to parse a string as a <see cref="FixedPointDecimal"/>, truncating excess
+    /// fractional digits and clamping out-of-range values.
     /// </summary>
-    /// <param name="s">A number with an optional sign, a decimal point and surrounding whitespace.
-    /// At least one ASCII digit is required.</param>
-    /// <param name="result">Upon success contains the <see cref="FixedPointDecimal"/> equivalent of the value of <paramref name="s"/>.</param>
-    /// <returns><c>true</c> if <paramref name="s"/> could be parsed into a <see cref="FixedPointDecimal"/> instance.</returns>
+    /// <param name="s">The string representation of the number to parse.</param>
+    /// <param name="result">The parsed value on success, or <see cref="Null"/> on failure.</param>
+    /// <returns><c>true</c> if the conversion succeeds, otherwise <c>false</c>.</returns>
+    /// <remarks>
+    /// The input must contain at least one ASCII digit. A leading sign and surrounding whitespace
+    /// are permitted. The decimal separator is always a period, regardless of the current culture.
+    /// The entire string must be valid. The method truncates towards zero after six fractional
+    /// digits and clamps the result to the nearest value in the supported range.
+    /// </remarks>
     public static bool TryParseTruncate(string s, out FixedPointDecimal result)
     {
         return InternalTryParse(s, out result, true);
