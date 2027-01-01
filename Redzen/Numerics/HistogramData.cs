@@ -91,15 +91,21 @@ public sealed class HistogramData : IDisposable
         double x, double min, double max, double increment,
         ReadOnlySpan<HistogramBin> bins)
     {
+        // Only the last bin includes its upper bound. This also handles a constant series.
         if(x == max)
             return bins.Length - 1;
 
-        // Division normally identifies the bin directly. Check against the published bounds
-        // because rounding can shift a sample across a boundary, and x - min can overflow.
+        // Check the estimate against the bin bounds. Rounding can put it on the wrong
+        // side of a boundary (e.g. 0.6 / 0.1 is just below 6), and x - min can overflow.
         int idx = (int)((x - min) / increment);
         if((uint)idx < (uint)bins.Length && x >= bins[idx].LowerBound && x < bins[idx].UpperBound)
             return idx;
 
+        return FindBinByUpperBound(x, bins);
+    }
+
+    private static int FindBinByUpperBound(double x, ReadOnlySpan<HistogramBin> bins)
+    {
         // Find the first upper bound strictly above x, even if some bounds coincide.
         int lo = 0, hi = bins.Length - 1;
         while(lo < hi)
@@ -197,6 +203,8 @@ public sealed class HistogramData : IDisposable
         if(incr == 0)
             throw new ArgumentOutOfRangeException(nameof(binCount), "The bin width is too small to represent.");
 
+        // Rent temporary storage for the bin frequencies.
+        // Rented arrays may contain data from a previous use, so clear the counters.
         using var frequencies = new RentedArray<int>(binCount);
         var frequencySpan = frequencies.AsSpan();
         frequencySpan.Clear();
@@ -204,9 +212,12 @@ public sealed class HistogramData : IDisposable
         binArr = ArrayPool<HistogramBin>.Shared.Rent(binCount);
         try
         {
+            // The rented array may be larger than requested. Restrict the span
+            // to the actual number of bins.
+            var bins = binArr.AsSpan(0, binCount);
+
             // Calculate each internal boundary from its position, avoiding accumulated rounding error.
             // If the range overflowed, interpolate directly between the finite endpoints.
-            var bins = binArr.AsSpan(0, binCount);
             double lower = min;
             for(int i=1; i < binCount; i++)
             {
@@ -219,9 +230,11 @@ public sealed class HistogramData : IDisposable
             }
             bins[^1] = new HistogramBin(lower, max, 0);
 
+            // Count the samples using the same bin boundaries as LookupBinIndex().
             foreach(double x in vals)
                 frequencySpan[FindBin(x, min, max, incr, bins)]++;
 
+            // HistogramBin is immutable. Recreate each bin with its final frequency.
             for(int i=0; i < binCount; i++)
                 bins[i] = new HistogramBin(bins[i].LowerBound, bins[i].UpperBound, frequencySpan[i]);
 
@@ -229,6 +242,8 @@ public sealed class HistogramData : IDisposable
         }
         catch
         {
+            // Construction failed, so ownership of the rented array was never
+            // transferred to a HistogramData instance.
             ArrayPool<HistogramBin>.Shared.Return(binArr);
             throw;
         }

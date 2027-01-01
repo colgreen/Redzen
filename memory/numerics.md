@@ -32,9 +32,13 @@ The 2026-12-31 review reproduced all three cases above. Further .NET 8 checks fo
 
 **Range check.** Windows x64, .NET 8.0.34 Tier 1 inlined `double.IsFinite(range)` as an integer comparison and branch per internal edge. Caching kept the branch. For 10,000 draws of `2 * rng.NextDouble() - 1` from `System.Random(337)`, BenchmarkDotNet means in µs (current, cached, unchanged copy) were 15.94, 15.53, 15.58 with 43 automatic bins and 16.23, 16.53, 16.42 with 256. Neither caching nor a separate trial rejecting overflow before the loop gave a consistent speedup.
 
+**Bin search · 1 January 2027.** `FindBin` checks the estimate and calls `FindBinByUpperBound` only when it misses. A one-bin correction would fail the four-bin example below, which needs a correction from 0 to 2. For the same draws with 43 and 256 explicit bins, no sample needed the fallback. BenchmarkDotNet mean build times in µs were 15.80/17.49 with the separate helper, 16.37/16.36 before extraction and 214.57/324.71 with binary search alone. Substituting the version 16 counting formula in both paths took 11.87/14.17 µs but failed six tests.
+
 ### Histogram test coverage
 
-**1 January 2027, Windows x64, .NET 8.0.34.** The 18 [histogram tests](../Redzen.Tests/Numerics/HistogramDataTests.cs) covered every reported branch of the explicit-count builder and `FindBin` with `--collect:"Code Coverage;Format=cobertura"`. Exception cleanup and the automatic count increment did not run. All positive Int32 lengths matched the integer thresholds (bin count reaches k at ⌈k³ / 8⌉) without the increment on this runtime. Substituting `Math.BitDecrement(8d)` for the cube root at length 64 in isolation passed with the correction and failed without it.
+**1 January 2027, Windows x64, .NET 8.0.34.** The 18 [histogram tests](../Redzen.Tests/Numerics/HistogramDataTests.cs) covered every reported branch of the explicit-count builder, `FindBin` and `FindBinByUpperBound` with `--collect:"Code Coverage;Format=cobertura"`. A separate check of 90 histograms and 9,876 samples at and around bin edges matched a linear scan and the pre-extraction code for both counts and lookups.
+
+Exception cleanup and the automatic count increment did not run. All positive Int32 lengths matched the integer thresholds (bin count reaches k at ⌈k³ / 8⌉) without the increment on this runtime. Substituting `Math.BitDecrement(8d)` for the cube root at length 64 in isolation passed with the correction and failed without it.
 
 **Boundary regressions.** The new tests caught an incorrect width and swapped interpolation weights in temporary copies that passed the original 14 tests.
 
