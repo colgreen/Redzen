@@ -235,7 +235,9 @@ public sealed class XorShiftRandom : IRandomSource
 
             w = (w^(w>>19))^(t^(t>>8));
 
-            // Emit the tail from a copy so the full word remains in the generator state.
+            // The next draw needs all 32 bits of w, so shift a copy to extract the
+            // remaining bytes. Shifting w itself can leave the generator stuck at
+            // zero after repeated short fills.
             uint tail = w;
             while(i < span.Length)
             {
