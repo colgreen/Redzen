@@ -3,9 +3,13 @@
 namespace Redzen.Sorting;
 
 /// <summary>
-/// Stably sorts keys and any accompanying values in ascending key order.
+/// Sorts keys and any accompanying values in ascending key order using TimSort,
+/// a stable, adaptive merge sort. Equal keys retain their original order.
 /// </summary>
 /// <remarks>
+/// TimSort finds runs of keys that are already in ascending or strictly descending order.
+/// It reverses descending runs, extends short runs with insertion sort and merges adjacent runs.
+///
 /// Keys must be non-null and floating-point keys must not be NaN. The sort assumes these
 /// preconditions without scanning for violations. Accompanying values may be null or NaN.
 ///
