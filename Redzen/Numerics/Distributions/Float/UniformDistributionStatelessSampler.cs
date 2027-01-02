@@ -14,12 +14,15 @@ public class UniformDistributionStatelessSampler : IStatelessSampler<float>
     readonly Func<IRandomSource, float> _sampleFn;
 
     /// <summary>
-    /// Construct with the given distribution and a new random source.
+    /// Construct with the given distribution parameters.
     /// </summary>
-    /// <param name="max">Uniform distribution max value.</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">If true then the distribution interval is (-max, max), otherwise it is [0, max).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public UniformDistributionStatelessSampler(float max, bool signed)
     {
+        UniformDistributionBounds.Validate(max);
+
         _max = max;
         _signed = signed;
 
@@ -47,8 +50,8 @@ public class UniformDistributionStatelessSampler : IStatelessSampler<float>
     public void Sample(Span<float> span, IRandomSource rng)
     {
         if(_signed)
-            UniformDistribution.SampleSigned(rng, _max, span);
+            UniformDistribution.SampleSignedUnchecked(rng, _max, span);
         else
-            UniformDistribution.Sample(rng, _max, span);
+            UniformDistribution.SampleUnchecked(rng, _max, span);
     }
 }

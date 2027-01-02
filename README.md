@@ -119,6 +119,7 @@ The correction itself can lose precision. Results can vary with the order of add
 - `Base64Utils.FromBase64String` throws `ArgumentException` for invalid or incomplete encoded integers and `ArgumentNullException` for null. `Base64EncodingOutputStream` finalises once and closes the underlying stream even if the final write fails, unless you pass `leaveOpen: true`.
 - `BoolArray` throws `ArgumentNullException` for a null backing array and `ArgumentOutOfRangeException` if the bit count rounded up to a multiple of 32 exceeds `int.MaxValue`.
 - `DefaultRandomSeedSource(minConcurrencyLevel)` throws `ArgumentOutOfRangeException` above 1,024. The parameterless constructor caps its processor-based default at 1,024 generators. More callers can share the pool.
+- Uniform sampler constructors, factories and `UniformDistribution` span fills throw `ArgumentOutOfRangeException` for non-finite bounds, a negative `max` supplied alone or `min > max`. Equal bounds are valid. Static single-sample methods check bounds only in Debug builds.
 - `DiscreteDistributionUtils.SampleUniformWithoutReplacement` throws `ArgumentOutOfRangeException` for negative counts or more than `Array.MaxLength` outcomes with a non-empty sample.
 
 ### Results that can change

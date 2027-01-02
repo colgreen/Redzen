@@ -25,8 +25,9 @@ public class UniformDistributionSampler : ISampler<double>
     /// <summary>
     /// Construct with the given distribution and a new random source.
     /// </summary>
-    /// <param name="max">Maximum absolute value.</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">Indicates if the distribution interval includes negative values.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public UniformDistributionSampler(double max, bool signed)
         : this(max, signed, RandomDefaults.CreateRandomSource())
     {
@@ -35,9 +36,10 @@ public class UniformDistributionSampler : ISampler<double>
     /// <summary>
     /// Construct with the given distribution and a new random source.
     /// </summary>
-    /// <param name="max">Maximum absolute value.</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">Indicates if the distribution interval includes negative values.</param>
     /// <param name="seed">Random source seed.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public UniformDistributionSampler(double max, bool signed, ulong seed)
         : this(max, signed, RandomDefaults.CreateRandomSource(seed))
     {
@@ -46,11 +48,14 @@ public class UniformDistributionSampler : ISampler<double>
     /// <summary>
     /// Construct with the given distribution and a random source.
     /// </summary>
-    /// <param name="max">Maximum absolute value.</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">Indicates if the distribution interval includes negative values.</param>
     /// <param name="rng">Random source.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public UniformDistributionSampler(double max, bool signed, IRandomSource rng)
     {
+        UniformDistributionBounds.Validate(max);
+
         _max = max;
         _signed = signed;
         _rng = rng;
@@ -79,8 +84,8 @@ public class UniformDistributionSampler : ISampler<double>
     public void Sample(Span<double> span)
     {
         if(_signed)
-            UniformDistribution.SampleSigned(_rng, _max, span);
+            UniformDistribution.SampleSignedUnchecked(_rng, _max, span);
         else
-            UniformDistribution.Sample(_rng, _max, span);
+            UniformDistribution.SampleUnchecked(_rng, _max, span);
     }
 }

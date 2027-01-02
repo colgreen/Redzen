@@ -51,9 +51,10 @@ public static class UniformDistributionSamplerFactory
     /// Create a sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
     /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public static ISampler<T> CreateSampler<T>(T max, bool signed)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
@@ -65,10 +66,11 @@ public static class UniformDistributionSamplerFactory
     /// Create a sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
     /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <param name="seed">Random source seed.</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public static ISampler<T> CreateSampler<T>(T max, bool signed, ulong seed)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
@@ -80,10 +82,11 @@ public static class UniformDistributionSamplerFactory
     /// Create a sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
     /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <param name="rng">Random source.</param>
     /// <returns>A new instance of <see cref="ISampler{T}"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public static ISampler<T> CreateSampler<T>(T max, bool signed, IRandomSource rng)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
@@ -116,9 +119,10 @@ public static class UniformDistributionSamplerFactory
     /// Create a stateless sampler for the uniform distribution with interval [0,max) or (-max,max).
     /// </summary>
     /// <typeparam name="T">The sample type, either <see cref="float"/> or <see cref="double"/>.</typeparam>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="max">Finite, non-negative upper bound on the absolute value. A maximum of zero gives only zeros.</param>
     /// <param name="signed">If true the distribution has interval (-max,max); otherwise [0,max).</param>
     /// <returns>A new instance of <see cref="IStatelessSampler{T}"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public static IStatelessSampler<T> CreateStatelessSampler<T>(T max, bool signed)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {

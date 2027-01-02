@@ -8,8 +8,15 @@ namespace Redzen.Numerics.Distributions.Double;
 
 /// <summary>
 /// Static methods for taking samples from uniform distributions.
-/// Use finite, ordered bounds. Equal bounds return their common value.
+/// Bounds must be finite (neither NaN nor infinity).
+/// When both bounds are supplied, <c>min</c> must be less than or equal to <c>max</c>.
+/// If <c>min == max</c>, every sample equals <c>min</c>.
+/// When only <c>max</c> is supplied, it must be non-negative. If it is zero, every sample is zero.
 /// </summary>
+/// <remarks>
+/// Single-sample methods check bounds only in Debug builds to avoid a check on every draw.
+/// Span overloads validate the bounds once before drawing any samples, even for an empty span.
+/// </remarks>
 public static class UniformDistribution
 {
     /// <summary>
@@ -41,11 +48,11 @@ public static class UniformDistribution
     /// Take a sample from the uniform distribution with interval [0, max).
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="max">Finite, non-negative upper bound (exclusive unless zero).</param>
     /// <returns>A random sample.</returns>
     public static double Sample(IRandomSource rng, double max)
     {
-        Debug.Assert(max >= 0.0);
+        Debug.Assert(double.IsFinite(max) && max >= 0.0);
         double sample = rng.NextDouble() * max;
 
         // Rounding can reach a subnormal maximum even though the unit draw is below one.
@@ -56,11 +63,11 @@ public static class UniformDistribution
     /// Take a sample from the uniform distribution with interval (-max, max).
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <param name="max">Maximum absolute value (exclusive).</param>
+    /// <param name="max">Finite, non-negative maximum absolute value (exclusive unless zero).</param>
     /// <returns>A random sample.</returns>
     public static double SampleSigned(IRandomSource rng, double max)
     {
-        Debug.Assert(max >= 0.0);
+        Debug.Assert(double.IsFinite(max) && max >= 0.0);
 
         double sample = Sample(rng, max);
 
@@ -72,14 +79,15 @@ public static class UniformDistribution
 
     /// <summary>
     /// Take a sample from the uniform distribution with interval [min, max).
+    /// If the bounds are equal, return <paramref name="min"/>.
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <param name="min">Minimum value (inclusive).</param>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="min">Finite lower bound (inclusive). Must not exceed <paramref name="max"/>.</param>
+    /// <param name="max">Finite upper bound (exclusive unless equal to <paramref name="min"/>).</param>
     /// <returns>A random sample.</returns>
     public static double Sample(IRandomSource rng, double min, double max)
     {
-        Debug.Assert(max >= min);
+        Debug.Assert(double.IsFinite(min) && double.IsFinite(max) && min <= max);
 
         return Scale(rng.NextDouble(), min, max, max - min);
     }
@@ -99,26 +107,58 @@ public static class UniformDistribution
     /// Fill a span with samples from the uniform distribution with interval [0, max).
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <param name="max">Maximum value (exclusive).</param>
+    /// <param name="max">Finite, non-negative upper bound (exclusive unless zero).</param>
     /// <param name="span">The span to fill with samples.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public static void Sample(IRandomSource rng, double max, Span<double> span)
     {
-        Debug.Assert(max >= 0.0);
-
-        for(int i=0; i < span.Length; i++)
-            span[i] = Sample(rng, max);
+        UniformDistributionBounds.Validate(max);
+        SampleUnchecked(rng, max, span);
     }
 
     /// <summary>
     /// Fill a span with samples from the uniform distribution with interval (-max, max).
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <param name="max">Maximum absolute value (exclusive).</param>
+    /// <param name="max">Finite, non-negative maximum absolute value (exclusive unless zero).</param>
     /// <param name="span">The span to fill with samples.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="max"/> is negative, NaN or infinite.</exception>
     public static void SampleSigned(IRandomSource rng, double max, Span<double> span)
     {
-        Debug.Assert(max >= 0.0);
+        UniformDistributionBounds.Validate(max);
+        SampleSignedUnchecked(rng, max, span);
+    }
 
+    /// <summary>
+    /// Fill a span with samples from the uniform distribution with interval [min, max).
+    /// If the bounds are equal, fill the span with <paramref name="min"/>.
+    /// </summary>
+    /// <param name="rng">Random source.</param>
+    /// <param name="min">Finite lower bound (inclusive). Must not exceed <paramref name="max"/>.</param>
+    /// <param name="max">Finite upper bound (exclusive unless equal to <paramref name="min"/>).</param>
+    /// <param name="span">The span to fill with samples.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Either bound is NaN or infinite, or <paramref name="min"/> exceeds <paramref name="max"/>.
+    /// </exception>
+    public static void Sample(IRandomSource rng, double min, double max, Span<double> span)
+    {
+        UniformDistributionBounds.Validate(min, max);
+
+        double delta = max - min;
+
+        for(int i=0; i < span.Length; i++)
+            span[i] = Scale(rng.NextDouble(), min, max, delta);
+    }
+
+    // Samplers validate their fixed maximum at construction, so they can call these methods directly.
+    internal static void SampleUnchecked(IRandomSource rng, double max, Span<double> span)
+    {
+        for(int i=0; i < span.Length; i++)
+            span[i] = Sample(rng, max);
+    }
+
+    internal static void SampleSignedUnchecked(IRandomSource rng, double max, Span<double> span)
+    {
         const int sliceSize = 64;
         ulong signBits;
         ulong signBit;
@@ -163,23 +203,6 @@ public static class UniformDistribution
                 span[i] = sample;
             }
         }
-    }
-
-    /// <summary>
-    /// Fill a span with samples from the uniform distribution with interval [min, max).
-    /// </summary>
-    /// <param name="rng">Random source.</param>
-    /// <param name="min">Minimum value (inclusive).</param>
-    /// <param name="max">Maximum value (exclusive).</param>
-    /// <param name="span">The span to fill with samples.</param>
-    public static void Sample(IRandomSource rng, double min, double max, Span<double> span)
-    {
-        Debug.Assert(max >= min);
-
-        double delta = max - min;
-
-        for(int i=0; i < span.Length; i++)
-            span[i] = Scale(rng.NextDouble(), min, max, delta);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

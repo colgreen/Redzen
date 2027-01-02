@@ -41,6 +41,18 @@ On .NET 8.0.34 x64, Xoshiro256StarStar took about 5.1 ns per draw versus 5.9–6
 
 **Tests.** [Statistical checks](../Redzen.Tests/Random/RandomSourceTests.cs) [allow the maximum](../Redzen.Tests/Random/RandomTestUtils.cs) for NonZero, HighRes and `ulong` rounded to double. [Scripted draws](../Redzen.Tests/Random/RandomSourceBaseTests.cs) check midpoints, refill bits and subnormals. [XorShift seed 4](../Redzen.Tests/Random/XorShiftRandomTests.cs) checks rounding and the next word.
 
+### Uniform bounds
+
+**Owner decision · 2 January 2027.** Keep `Debug.Assert` on static scalar calls to avoid per-draw overhead. Check finiteness as well as ordering. Release callers must supply valid bounds. With [a constant source](../Redzen.Tests/Random/ConstantRandomSource.cs) returning `1UL << 63`, reversed bounds (5, 2) gave 3.5 and a lone positive infinity gave `MaxValue` in both precisions. These inputs violate the contract.
+
+Both precisions use [UniformDistributionBounds](../Redzen/Numerics/Distributions/UniformDistributionBounds.cs) at sampler construction and before a direct span fill, including an empty fill. Invalid bounds throw `ArgumentOutOfRangeException` before any sample is drawn or written. A lone maximum must be finite and non-negative. Two finite bounds may both be negative, equal or so far apart that their difference overflows. Reject a maximum below the minimum. Keep both signs of zero valid here. [FloatUtils.IsNonNegativeReal](../Redzen/FloatUtils.cs) rejects negative zero.
+
+The [factory](../Redzen/Numerics/Distributions/UniformDistributionSamplerFactory.cs) delegates to the constructors. Samplers reuse the checked maximum for span fills. The [bounds tests](../Redzen.Tests/Numerics/Distributions/UniformDistributionBoundsTests.cs) cover failure before mutation and compare 65-element fills and the next random word at seed 42 across both sampler types and direct calls.
+
+**Verification.** Before and after validation, all six bounded scalar methods gave identical optimised disassembly on .NET 8.0.34 Windows x64 (`DOTNET_TieredCompilation=0`, `DOTNET_JitDisasmDiffable=1`). Moving the single-bound arithmetic into a separate helper changed double inlining, so it stays in `Sample`. Seeded comparisons matched bit for bit across 551,424 samples and the next word after 4,224 fills. Use the default source at seeds 0, 1, 42 and `ulong.MaxValue`, lengths 0–2, 31–33, 63–65, 128, 129 and 1,000. Include both signs of zero, the smallest subnormal, negative intervals, equal endpoints and the full finite range.
+
+**Cost of checking.** On .NET 8.0.34 Windows x64, checking finiteness and order immediately before `Sample` took the double scalar mean from 1.57 to 1.84 ns for a maximum alone and 2.17 to 3.26 ns for two bounds. Checking once per 1,000-element range fill gave 1.625 vs 1.629 µs. Use Release, BenchmarkDotNet 0.15.8, seed 42, default source, fields 1 and 100, a separate throw helper, six warmups and 14 iterations of 150 ms. Costs depend on the caller. In alternating loops of two million draws, checking both bounds added about 0.46 ns for double and 0.24–0.45 ns for float (median paired difference over 21 rounds after seven warmups).
+
 ## Half precision on the legacy generator
 
 [XorShiftRandom](../Redzen/Random/XorShiftRandom.cs) is marked obsolete in favour of xoshiro256**. It still implements the public source interface. Before batch 4, seed 1 gave infinity on the first `NextHalfNonZero()` and both generic unit-interval methods rejected Half. The code shifted a 64-bit word by 21, retaining 43 bits instead of 11.
@@ -58,6 +70,8 @@ The tail loop shifted `w` to emit bytes and saved the shifted state. For lengths
 **Seeded change in batch 4.** The [double](../Redzen/Numerics/Distributions/Double/BoxMullerGaussianStatelessSampler.cs) and [float](../Redzen/Numerics/Distributions/Float/BoxMullerGaussianStatelessSampler.cs) stateless samplers used to cache the other value. With successive sources seeded 1 then 2, both scalar samples came from seed 1. A five-element span fill followed by reinitialising the same source to 2 also left the spare intact. Checking object identity would miss this.
 
 Scalar and `out` calls now take the first member of a fresh pair. Repeated scalar draws consume more words. Span fills still use pairs within the call. The source-owning sampler still caches. [Double](../Redzen.Tests/Numerics/Distributions/Double/BoxMullerGaussianDistributionTests.cs) and [float](../Redzen.Tests/Numerics/Distributions/Float/BoxMullerGaussianDistributionTests.cs) tests check both the returned value and advancement of the source.
+
+**Scalar inlining.** On .NET 8.0.34 Windows x64, Release Tier 1 inlined both the instance `Sample(rng)` and the static `BoxMullerGaussian.Sample(rng, _mean, _stdDev)` into the stateless `out` overload. Tier 0 kept both calls. The call to `BoxMullerGaussian.Sample(rng)` still generates both samples. Tier 1 applied the mean and standard deviation to both for `double` and only the first for `float`. To repeat, set `DOTNET_JitDisasm=*BoxMullerGaussian*:Sample` and call both scalar overloads through `IStatelessSampler<T>` a million times each with mean 10, standard deviation 3 and `RandomDefaults.CreateRandomSource(42)`. Inspect the Tier 1 listings for `Sample(byref,...)`.
 
 ## Discrete outcomes
 

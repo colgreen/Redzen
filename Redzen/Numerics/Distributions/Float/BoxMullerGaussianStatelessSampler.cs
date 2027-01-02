@@ -5,8 +5,10 @@ using Redzen.Random;
 namespace Redzen.Numerics.Distributions.Float;
 
 /// <summary>
-/// A stateless Gaussian distribution sampler based on the Box-Muller transform.
-/// Scalar calls discard the second value of each pair. Span fills use both values within the call.
+/// A stateless Gaussian distribution sampler based on the Box-Muller transform,
+/// which generates samples in pairs. A call for a single sample returns the first
+/// and discards the second. When filling a span, the sampler uses both samples
+/// from each pair unless only one element remains.
 /// </summary>
 public class BoxMullerGaussianStatelessSampler : IStatelessSampler<float>
 {
