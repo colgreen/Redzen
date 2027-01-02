@@ -75,15 +75,21 @@ Scalar and `out` calls now take the first member of a fresh pair. Repeated scala
 
 ## Discrete outcomes
 
-[DiscreteDistribution<T>](../Redzen/Numerics/Distributions/DiscreteDistribution.cs) normalises the caller's weights in place and retains the array and integer labels (defaulting to indices). Both constructors reject empty weights, non-finite values and set sign bits, including negative zero, as in [FloatUtils](../Redzen/FloatUtils.cs). A total at or below approximately `1e-6` gives equal probabilities. Keep this behaviour on re-normalisation too. For double weights [1,0,1e−7], removing label 0 gives [0.5,0.5] and both remaining labels can win.
+**Owner decision · 2 January 2027.** An API break is acceptable to simplify [DiscreteDistribution<T>](../Redzen/Numerics/Distributions/DiscreteDistribution.cs). Use relative weights. Only all-zero weights give the uniform fallback, including after removal. Removing label 0 from [1,0,1e−7] now leaves label 2 as the only possible result. The old cutoff near `1e-6` let a change of units turn [0,1] into an even split.
 
-**Batch 4.** Accumulate and divide in double precision. If even this sum overflows, scale by the largest weight first. This can change seeded choices near a cumulative boundary. Reject sets whose normalised probabilities all round to zero. A .NET 8 check with 2²⁵ Half zeroes, then ones, confirmed rejection before modifying either input. [Boundary tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionBoundaryTests.cs) cover the cases below alongside [double](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsDouble.cs), [float](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsSingle.cs) and [Half](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsHalf.cs) frequency tests.
+The distribution copies weights and integer labels (defaulting to indices) and exposes read-only spans. Retain the raw weights so removing a large outcome can recover smaller ones. Both constructors reject empty weights, non-finite values and set sign bits, including negative zero, as in [FloatUtils](../Redzen/FloatUtils.cs). See the [boundary tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionBoundaryTests.cs) and the [double](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsDouble.cs), [float](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsSingle.cs) and [Half](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionTestsHalf.cs) frequency tests.
+
+**Selection.** Divide by the power of two at the largest weight's exponent, putting that weight in [1,2). Even `[double.MaxValue, double.MaxValue]` now has a finite running sum, and `[double.Epsilon, 3 * double.Epsilon]` gives a 1:3 split. For all-zero inputs use cumulative weights 1 through n. Multiply one `NextDouble()` by the last cumulative weight. Binary search for the first strictly greater entry so a draw on a boundary skips zero weights. A very small weight can still vanish in double addition or fall between possible draws.
+
+**Cost.** The copied inputs and one extra double per outcome allow O(log n) sampling. On .NET 8.0.34 Windows x64, 4,096 equal double weights took about 63 ns per draw versus 1,656 ns for the previous scan at `9927983`. For the stream weights [688,50,50,50,50,2,10,100] the times were 10.3 and 13.4 ns. Eight equal weights took 18.5 and 17.9 ns. These are local timings. Use Release with tiering off, default source, four warmups and median of eleven rounds, rotating method order and restarting at seeds 1–15. Draw `Math.Clamp(8_000_000 / n, 900, 400_000)` times and consume the label sum.
+
+**Checks · 2 January 2027.** The local package matched 9,822,540 integer reference draws. Take every length 1–6 with entries 0–3, replacing an all-zero vector by ones in the reference only. For each `i/256` with i from 0 to 255, select the first integer prefix above `floor(i * total / 256)`. Also test the largest unit draw against the last positive entry. Use labels `7*i - 31` by index, with unit weights 1 and `Epsilon` for each type, plus 2¹⁰²² for double. With 2²⁵ Half zeros, Half ones and float ones, setting the next word to `(ulong)i << 39` reached the requested indices at both ends, around 2,048 and around the midpoint. A million draws into a reused span allocated zero bytes after warmup.
 
 [DiscreteDistributionSampler](../Redzen/Numerics/Distributions/DiscreteDistributionSampler.cs) binds a distribution to a source. [DiscreteDistributionUtils](../Redzen/Numerics/Distributions/DiscreteDistributionUtils.cs) also offers Bernoulli trials and a partial Fisher–Yates shuffle without replacement. See [stack usage](#stack-usage-tied-to-caller-input) and [tests](../Redzen.Tests/Numerics/Distributions/DiscreteDistributionUtilsTests.cs) for both sampling overloads.
 
 ### Finite weights can produce invalid distributions
 
-The 2026-12-31 review tested the constructor and sampling separately before batch 4. These .NET 8 examples use the default index labels.
+The 2026-12-31 review tested the constructor and sampling separately before batch 4. These historical .NET 8 examples use the default index labels.
 
 | Weights | Result |
 | --- | --- |
@@ -93,7 +99,7 @@ The 2026-12-31 review tested the constructor and sampling separately before batc
 | 4,096 Half ones | Summation stalls at 2,048. The stored probabilities total 2 when summed as doubles. Only labels 0–2,047 were reachable with the base source. |
 | 1,000 Half ones | Label 0 received 47 of 2,048 thresholds. Rounding during cumulative addition sends the fall-through draws to the first nonzero item. |
 
-For the last two checks, supply `i << 53` as the next word for each `ulong i` from 0 through 2,047. **Seeded change.** Batch 4 uses a double draw for all Half distributions and for float populations above 2²⁴ entries. Others retain their original draw type. Compare the running sum in double with that draw scaled to the stored total. The first label now gets three of the 2,048 thresholds, and a grid of 4,096 draws reaches every one of 4,096 equal labels. The total is computed at construction. Build a new distribution when changing weights.
+For the last two checks, supply `i << 53` as the next word for each `ulong i` from 0 through 2,047. Batch 4 initially retained in-place normalisation, used double sums and widened the draw for Half and float populations above 2²⁴. That version rejected 2²⁵ equal Half weights because all the probabilities rounded to zero. The relative weight design removes the conversion back to Half.
 
 ### Stack usage tied to caller input
 

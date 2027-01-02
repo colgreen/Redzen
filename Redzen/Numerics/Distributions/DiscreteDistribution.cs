@@ -6,104 +6,102 @@ using Redzen.Random;
 namespace Redzen.Numerics.Distributions;
 
 /// <summary>
-/// Represents a distribution over a discrete set of possible states.
+/// Represents a discrete distribution over integer labels with relative weights.
 /// </summary>
-/// <typeparam name="T">Floating point data type.</typeparam>
+/// <typeparam name="T">The floating point type of the weights.</typeparam>
+/// <remarks>
+/// The distribution copies its inputs. Each outcome is chosen in proportion to its weight.
+/// If all weights are zero, all outcomes are equally likely.
+/// A very small weight can be lost in the cumulative sum or fall between possible draws.
+/// Construction takes O(n) time and space. Each draw takes O(log n) time.
+/// </remarks>
 public sealed class DiscreteDistribution<T>
     where T : struct, IBinaryFloatingPointIeee754<T>
 {
     /// <summary>
-    /// A singleton instance that represents the special case of a discrete distribution with a single possible outcome with probability 1.
+    /// A distribution that always returns label zero.
     /// </summary>
     public static readonly DiscreteDistribution<T> SingleOutcome = new([T.One]);
 
-    readonly T[] _probArr;
-    readonly double _probabilityTotal;
-    readonly int[] _labelArr;
+    readonly T[] _weights;
+    readonly int[] _labels;
+    readonly double[] _cumulativeWeights;
 
     /// <summary>
-    /// Construct with the provided distribution probabilities.
+    /// Construct a distribution using the zero-based index of each weight as its label.
     /// </summary>
-    /// <param name="probArr">An array of discrete distribution probabilities.</param>
-    /// <remarks>
-    /// The array must be non-empty and contain finite weights with a clear sign bit.
-    /// Negative zero is rejected. Weights are normalised in place. A total at or below
-    /// approximately 1e-6 gives equal probabilities, including after removing an outcome.
-    /// </remarks>
-    public DiscreteDistribution(T[] probArr)
+    /// <param name="weights">One or more finite, non-negative weights. Negative zero is rejected.</param>
+    /// <exception cref="ArgumentException">The weights are empty or contain an invalid value.</exception>
+    public DiscreteDistribution(ReadOnlySpan<T> weights)
+        : this(weights.ToArray(), new int[weights.Length])
     {
-        NormaliseProbabilities(probArr);
-        _probabilityTotal = SumProbabilities(probArr);
-        _probArr = probArr;
-
-        // Assign labels.
-        _labelArr = new int[probArr.Length];
-        for(int i=0; i < _probArr.Length; i++)
-            _labelArr[i] = i;
+        for(int i=0; i < _labels.Length; i++)
+            _labels[i] = i;
     }
 
     /// <summary>
-    /// Construct with the provided distribution probabilities and associated labels.
+    /// Construct a distribution with a label for each weight.
     /// </summary>
-    /// <param name="probArr">An array of discrete distribution probabilities.</param>
-    /// <param name="labelArr">An array of integer labels to assign to each discrete item.</param>
-    /// <remarks>
-    /// The array must be non-empty and contain finite weights with a clear sign bit.
-    /// Negative zero is rejected. Weights are normalised in place. A total at or below
-    /// approximately 1e-6 gives equal probabilities, including after removing an outcome.
-    /// </remarks>
-    public DiscreteDistribution(T[] probArr, int[] labelArr)
+    /// <param name="weights">One or more finite, non-negative weights. Negative zero is rejected.</param>
+    /// <param name="labels">The outcome labels, in the same order as the weights.</param>
+    /// <exception cref="ArgumentException">
+    /// The weights are empty, contain an invalid value or differ in length from the labels.
+    /// </exception>
+    public DiscreteDistribution(ReadOnlySpan<T> weights, ReadOnlySpan<int> labels)
+        : this(weights.ToArray(), labels.ToArray())
     {
-        if(probArr.Length != labelArr.Length) throw new ArgumentException("Array lengths are not equal.");
+    }
 
-        NormaliseProbabilities(probArr);
-        _probabilityTotal = SumProbabilities(probArr);
-        _probArr = probArr;
-        _labelArr = labelArr;
+    // Take ownership of the copies made by the public constructors or RemoveOutcome().
+    private DiscreteDistribution(T[] weights, int[] labels)
+    {
+        if(weights.Length == 0)
+            throw new ArgumentException("At least one weight is required.", nameof(weights));
+        if(weights.Length != labels.Length)
+            throw new ArgumentException("Each weight must have a label.", nameof(labels));
+        if(!FloatUtils.AllNonNegativeReal<T>(weights))
+            throw new ArgumentException("Weights must be finite and non-negative, excluding negative zero.", nameof(weights));
+
+        _weights = weights;
+        _labels = labels;
+        _cumulativeWeights = BuildCumulativeWeights(weights);
     }
 
     /// <summary>
-    /// Gets the original array of normalised probabilities. The total is computed at construction.
-    /// Construct a new distribution when changing weights.
+    /// Gets the relative weights as supplied, without normalisation.
     /// </summary>
-    public T[] Probabilities => _probArr;
+    public ReadOnlySpan<T> Weights => _weights;
 
     /// <summary>
-    /// Gets the array of outcome labels.
+    /// Gets the outcome labels in weight order.
     /// </summary>
-    public int[] Labels => _labelArr;
+    public ReadOnlySpan<int> Labels => _labels;
 
     /// <summary>
-    /// Sample from the provided discrete probability distribution.
+    /// Sample an outcome from the distribution.
     /// </summary>
     /// <param name="rng">Random source.</param>
-    /// <returns>A sample from the discrete distribution.</returns>
+    /// <returns>The label of the selected outcome.</returns>
     public int Sample(IRandomSource rng)
     {
-        // A Half draw offers only 2,048 thresholds. Use the wider grid for Half and
-        // for populations larger than the 2^24 available float thresholds.
-        double unit = typeof(T) == typeof(Half) || (typeof(T) == typeof(float) && _probArr.Length > (1 << 24))
-            ? rng.NextDouble()
-            : double.CreateChecked(rng.NextUnitInterval<T>());
+        // Redzen's NextHalf() uses 11 random bits, giving 2,048 evenly spaced values in [0, 1).
+        // With 4,096 equal weights it would skip every other outcome. Even the 2^24 possible
+        // NextFloat() values can miss a narrow interval. Draw a double directly for every type.
+        double threshold = rng.NextDouble() * _cumulativeWeights[^1];
 
-        // Use the total of the rounded probabilities, accumulated in the same order.
-        double threshold = unit * _probabilityTotal;
-        double acc = 0;
-        for(int i=0; i < _probArr.Length; i++)
+        // Find the first cumulative weight strictly above the threshold. A draw exactly
+        // on a boundary must skip any zero-weight outcomes there.
+        int lo = 0, hi = _cumulativeWeights.Length - 1;
+        while(lo < hi)
         {
-            acc += double.CreateChecked(_probArr[i]);
-            if(acc > threshold)
-                return _labelArr[i];
+            int mid = lo + ((hi - lo) >> 1);
+            if(threshold < _cumulativeWeights[mid])
+                hi = mid;
+            else
+                lo = mid + 1;
         }
 
-        // Rounding at the upper endpoint belongs to the last positive outcome.
-        for(int i=_probArr.Length - 1; i >= 0; i--)
-        {
-            if(_probArr[i] > T.Zero)
-                return _labelArr[i];
-        }
-
-        throw new InvalidOperationException("No positive probabilities to select.");
+        return _labels[lo];
     }
 
     /// <summary>
@@ -120,94 +118,52 @@ public sealed class DiscreteDistribution<T>
     }
 
     /// <summary>
-    /// Remove the specified item from the current discrete distribution.
+    /// Create a distribution without the first outcome with the specified label.
     /// </summary>
-    /// <param name="labelId">The label ID of the item to remove from the discrete distribution.</param>
-    /// <returns>A new instance of <see cref="DiscreteDistribution{T}"/> that is a copy of the current distribution, with the specified discrete item removed.</returns>
+    /// <param name="labelId">The label of the outcome to remove.</param>
+    /// <returns>A new distribution retaining the other weights and labels in order.</returns>
+    /// <exception cref="ArgumentException">The label was not found or it is the only outcome.</exception>
     public DiscreteDistribution<T> RemoveOutcome(int labelId)
     {
-        // Find the item with specified label.
-        int idx = 0;
-        for(; idx < _labelArr.Length && _labelArr[idx] != labelId; idx++);
+        int idx = Array.IndexOf(_labels, labelId);
+        if(idx < 0)
+            throw new ArgumentException("The label was not found.", nameof(labelId));
+        if(_labels.Length == 1)
+            throw new ArgumentException("Cannot remove the only outcome.", nameof(labelId));
 
-        if(idx >= _probArr.Length)
-            throw new ArgumentException("Invalid labelId");
-
-        T[] probArr = new T[_probArr.Length - 1];
-        int[] labels = new int[_probArr.Length - 1];
-        for(int i=0; i < idx; i++)
-        {
-            probArr[i] = _probArr[i];
-            labels[i] = _labelArr[i];
-        }
-
-        for(int i = idx+1, j = idx; i < _probArr.Length; i++, j++)
-        {
-            probArr[j] = _probArr[i];
-            labels[j] = _labelArr[i];
-        }
-
-        // Note. The probabilities are not normalised here, however the constructor will normalise them.
-        return new DiscreteDistribution<T>(probArr, labels);
+        return new DiscreteDistribution<T>(RemoveAt(_weights, idx), RemoveAt(_labels, idx));
     }
 
-    private static readonly T __nearZeroThreshold = T.CreateChecked(0.000_001);
-
-    private static double SumProbabilities(ReadOnlySpan<T> probabilities)
+    private static TValue[] RemoveAt<TValue>(TValue[] source, int index)
     {
-        double sum = 0;
-        foreach(T p in probabilities)
-            sum += double.CreateChecked(p);
-
-        return sum;
+        var result = new TValue[source.Length - 1];
+        source.AsSpan(0, index).CopyTo(result);
+        source.AsSpan(index + 1).CopyTo(result.AsSpan(index));
+        return result;
     }
 
-    private static void NormaliseProbabilities(Span<T> pSpan)
+    private static double[] BuildCumulativeWeights(ReadOnlySpan<T> weights)
     {
-        if(pSpan.Length == 0)
-            throw new ArgumentException("Invalid probabilities span. Zero length span.", nameof(pSpan));
-
-        if(!FloatUtils.AllNonNegativeReal<T>(pSpan))
-            throw new ArgumentException("Invalid probabilities span. One or more elements are negative (including negative zero), NaN or infinite.", nameof(pSpan));
-
-        // Half and float can lose small terms or overflow even for modest populations.
-        double sum = SumProbabilities(pSpan);
-
-        double threshold = double.CreateChecked(__nearZeroThreshold);
-        if(sum <= threshold)
+        var cumulative = new double[weights.Length];
+        double max = double.CreateChecked(MathSpan.Max(weights));
+        if(max == 0.0)
         {
-            T equalWeight = T.CreateChecked(1.0 / pSpan.Length);
-            if(equalWeight == T.Zero)
-                throw new ArgumentException("Equal probabilities are too small to represent.", nameof(pSpan));
-
-            pSpan.Fill(equalWeight);
-            return;
+            // Give each outcome a unit interval while preserving the supplied zero weights.
+            for(int i=0; i < cumulative.Length; i++)
+                cumulative[i] = i + 1;
+            return cumulative;
         }
 
-        if(Math.Abs(1.0 - sum) < threshold)
-            return;
-
-        // Only a double sum can still overflow. Scale by the largest weight first.
-        if(double.IsPositiveInfinity(sum))
+        // Divide by a power of two to put the largest weight in [1, 2). This prevents
+        // overflow in the sum and loss of resolution when all weights are subnormal.
+        double divisor = Math.ScaleB(1.0, Math.ILogB(max));
+        double sum = 0.0;
+        for(int i=0; i < weights.Length; i++)
         {
-            T max = MathSpan.Max<T>(pSpan);
-            sum = 0;
-            for(int i=0; i < pSpan.Length; i++)
-            {
-                pSpan[i] /= max;
-                sum += double.CreateChecked(pSpan[i]);
-            }
+            sum += double.CreateChecked(weights[i]) / divisor;
+            cumulative[i] = sum;
         }
 
-        // Check the largest normalised probability before a very large Half array
-        // could round entirely to zero.
-        if(typeof(T) == typeof(Half) && pSpan.Length >= (1 << 25)
-            && (Half)(double.CreateChecked(MathSpan.Max<T>(pSpan)) / sum) == Half.Zero)
-        {
-            throw new ArgumentException("Probabilities are too small to represent.", nameof(pSpan));
-        }
-
-        for(int i=0; i < pSpan.Length; i++)
-            pSpan[i] = T.CreateChecked(double.CreateChecked(pSpan[i]) / sum);
+        return cumulative;
     }
 }

@@ -8,32 +8,22 @@ public class DiscreteDistributionTestsHalf
     [Fact]
     public void Sample()
     {
-        var dist = new DiscreteDistribution<Half>(
-            [
-                (Half)0.688f,
-                (Half)0.05f,
-                (Half)0.05f,
-                (Half)0.05f,
-                (Half)0.05f,
-                (Half)0.002f,
-                (Half)0.01f,
-                (Half)0.1f,
-            ]);
-
+        Half[] weights = [(Half)688, (Half)50, (Half)50, (Half)50, (Half)50, (Half)2, (Half)10, (Half)100];
+        var dist = new DiscreteDistribution<Half>(weights);
         var sampler = new DiscreteDistributionSampler<Half>(dist, 0);
 
         const int sampleCount = 100_000_000;
-        int[] histogram = new int[8];
+        int[] histogram = new int[weights.Length];
 
-        for (int i=0; i < sampleCount; i++)
+        for(int i=0; i < sampleCount; i++)
             histogram[sampler.Sample()]++;
 
-        for (int i=0; i < histogram.Length; i++)
+        for(int i=0; i < histogram.Length; i++)
         {
             double sampleP = histogram[i] / (double)sampleCount;
-            double samplePErr = sampleP - (double)dist.Probabilities[i];
+            double samplePErr = sampleP - ((double)weights[i] / 1000.0);
 
-            Math.Abs(samplePErr).Should().BeLessThan(0.01);
+            Math.Abs(samplePErr).Should().BeLessThan(0.0001);
         }
     }
 }

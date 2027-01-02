@@ -35,7 +35,7 @@ int index = choices.Sample(rng);
 Console.WriteLine(operations[index]); // Write
 ```
 
-The constructor normalises the weights in place to give probabilities of 60%, 30% and 10%. By default, `Sample` returns a zero-based index. You can also supply your own integer labels when you construct the distribution.
+The weights 6, 3 and 1 give probabilities of 60%, 30% and 10%. The distribution copies the weights and keeps their original values. If all weights are zero, every outcome has the same chance. By default, `Sample` returns a zero-based index. You can also supply your own integer labels when you construct the distribution.
 
 ### Fill a buffer with Gaussian samples
 
@@ -83,9 +83,9 @@ The sort is stable. A and C both reported at time 30, so their readings keep the
 
 ## Upgrading from 16.0.0
 
-**All existing public and protected signatures are unchanged.** Redzen adds two [compensated arithmetic methods](#compensated-sums-and-means) and still ships as one `net8.0` package. If you check the exact assembly version, update it from `16.0.0.0` to `17.0.0.0`.
+**Recompile callers of `DiscreteDistribution<T>`.** Its constructors and properties have changed. See [breaking changes and migration](#breaking-changes-and-migration). Redzen also adds two [compensated arithmetic methods](#compensated-sums-and-means) and still ships as one `net8.0` package. If you check the exact assembly version, update it from `16.0.0.0` to `17.0.0.0`.
 
-**The breaking changes are behavioural.** Existing calls can throw new exceptions, produce different results or consume a different number of random draws.
+Other changes can cause existing calls to throw new exceptions, produce different results or consume a different number of random draws.
 
 ### Compensated sums and means
 
@@ -105,7 +105,9 @@ The correction itself can lose precision. Results can vary with the order of add
 | `LightweightList<T>.AsSpan(start, length)` and `RemoveRange(index, count)` | A combined range past `Count` now throws `ArgumentException` instead of `AggregateException`. | Update exception handlers. Negative arguments still throw `ArgumentOutOfRangeException`. |
 | `MathSpan.MeanSquaredDelta` | Two empty spans return zero for all types. In 16 they produced NaN for binary floating point or `DivideByZeroException` for integers and decimal. An out-of-range integer result now throws `OverflowException`. | Check for empty spans before calling if you must distinguish missing data from zero. Widen integer inputs when necessary. |
 | `FileByteArray(filePath, length)` | A new zero-filled file replaces the destination only after initialisation succeeds. Previously the constructor truncated the existing file in place. Identity and metadata can change. | Allow space for both files and permission to create and rename in the directory. On Windows the new handle permits deletion and renaming. |
-| `DiscreteDistribution<T>` | The constructor now caches the total after normalising the supplied array in place. Editing `Probabilities` can leave that total stale. | Rebuild the distribution when weights change. If all probabilities would round to zero, construction throws `ArgumentException`. Use a wider type. |
+| `DiscreteDistribution<T>` | Constructors take read-only spans and copy their inputs. `Weights` replaces `Probabilities` and exposes the original relative weights. Both `Weights` and `Labels` are read-only spans. | Arrays still work as positional arguments after recompiling. For named arguments, change `probArr` to `weights` and `labelArr` to `labels`. Construct a new distribution to change either input. |
+
+For [weighted outcomes](#choose-an-operation-by-weight), the constructor no longer normalises the caller's array in place. The old cutoff near `1e-6` is gone. For example, `[0, 1e-7]` always selects the second outcome. The uniform fallback applies only when all weights are zero, including after `RemoveOutcome()`.
 
 ### Input validation and resource lifetimes
 
@@ -140,7 +142,7 @@ Keep the Redzen version with any seed used for exact replay. Check saved sequenc
 - Scalar `BoxMullerGaussianStatelessSampler` calls for float and double draw a fresh pair each time. Span fills can still use both values within one call. The source-owning sampler still caches its spare value.
 - Scaled uniform samples can differ near an excluded upper endpoint or when subtracting finite bounds overflows.
 - `NextDoubleHighRes` now rounds once in integer arithmetic before assembling the bits of the `double`. On .NET 8 x64, ordinary samples can differ by one representable value. Very small samples that previously became zero can now be nonzero. After 16 consecutive zero words the method now reads another word, which can change subsequent draws.
-- `DiscreteDistribution<T>` uses wider arithmetic. It now calls `NextDouble()` on the random source instead of `NextUnitInterval<T>()` for all `Half` distributions and for `float` distributions with more than 2²⁴ outcomes.
+- `DiscreteDistribution<T>` takes one `NextDouble()` draw for every sample, for all weight types. It compares the draw against cumulative weights in double precision. Seeded results can change, especially for `Half` and `float`.
 
 ### Existing restrictions
 

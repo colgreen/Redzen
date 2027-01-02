@@ -8,7 +8,7 @@ namespace Redzen.Numerics.Distributions;
 /// <summary>
 /// A discrete distribution sampler.
 /// </summary>
-/// <typeparam name="T">Discrete probabilities floating point data type.</typeparam>
+/// <typeparam name="T">The floating point type of the weights.</typeparam>
 public class DiscreteDistributionSampler<T> : ISampler<int>
     where T : struct, IBinaryFloatingPointIeee754<T>
 {
