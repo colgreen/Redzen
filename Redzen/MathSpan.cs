@@ -273,7 +273,10 @@ public static class MathSpan
     /// <param name="s">The span.</param>
     /// <returns>The arithmetic mean, or zero if the span is empty.</returns>
     /// <remarks>
-    /// For binary floating-point types, divides <see cref="Sum{T}"/> by the length in the element type.
+    /// For binary floating-point types, this divides <see cref="Sum{T}"/> by the length in the element type.
+    /// The mean is NaN if any element is NaN or if the span contains infinities of both signs.
+    /// An infinite sum divided by a finite length gives infinity of the same sign. If the length
+    /// also overflows to infinity, as can happen with <see cref="Half"/>, the mean is NaN.
     /// Rounding or overflow can affect the result. Use <see cref="MeanCompensated{T}"/> for greater accuracy.
     /// For <see cref="decimal"/>, the calculation avoids overflow of the intermediate sum.
     /// </remarks>
@@ -653,6 +656,10 @@ public static class MathSpan
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span with the elements to multiply.</param>
     /// <param name="x">The scalar value to multiply each span element by.</param>
+    /// <remarks>
+    /// For binary floating-point types, each product follows IEEE 754 arithmetic.
+    /// The product is NaN if either operand is NaN or if one is zero and the other is infinite.
+    /// </remarks>
     public static void Multiply<T>(Span<T> s, T x)
         where T : struct, INumber<T>
     {
@@ -684,8 +691,10 @@ public static class MathSpan
     /// <param name="s">The span.</param>
     /// <returns>The sum of the elements, or zero if the span is empty.</returns>
     /// <remarks>
-    /// Accumulates in the element type. For binary floating-point types, use
-    /// <see cref="SumCompensated{T}"/> to reduce rounding error.
+    /// Accumulates in the element type. For binary floating-point types, the sum is NaN if any
+    /// element is NaN or if the calculation adds infinities of opposite signs. Adding a finite
+    /// value to an infinity preserves its sign. The order of additions can vary with the vector
+    /// width and affect rounding and overflow. Use <see cref="SumCompensated{T}"/> to reduce rounding error.
     /// </remarks>
     public static T Sum<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
@@ -740,11 +749,15 @@ public static class MathSpan
     }
 
     /// <summary>
-    /// Calculate the sum of the square of the span elements.
+    /// Calculate the sum of the squares of the span elements.
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
-    /// <returns>The sum of the squares of the elements.</returns>
+    /// <returns>The sum of the squares of the elements, or zero if the span is empty.</returns>
+    /// <remarks>
+    /// For binary floating-point types, any NaN element gives a NaN result.
+    /// Otherwise, an infinity of either sign gives positive infinity.
+    /// </remarks>
     public static T SumOfSquares<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
@@ -778,13 +791,18 @@ public static class MathSpan
     }
 
     /// <summary>
-    /// Calculate the sum of the squared difference for the elements of spans a and b.
+    /// Calculate the sum of the squared differences between corresponding elements of two spans.
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="a">Span a.</param>
     /// <param name="b">Span b.</param>
-    /// <returns>The result.</returns>
-    /// <remarks>Spans a and b must be the same length.</remarks>
+    /// <returns>The sum of the squared differences, or zero if both spans are empty.</returns>
+    /// <remarks>
+    /// For binary floating-point types, the result is NaN if either span contains NaN or if
+    /// corresponding elements are infinities of the same sign. Otherwise, any infinite
+    /// difference gives positive infinity.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The spans have different lengths.</exception>
     public static T SumSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
         where T : struct, INumber<T>
     {

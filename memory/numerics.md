@@ -85,6 +85,20 @@ The original [MathSpan](../Redzen/MathSpan.cs) median tests used small central v
 
 All 230 MathSpan, FloatUtils, HistogramData, CircularBufferWithStats and PrimeUtils tests passed in [three configurations](build-and-package.md#redzen-1700). The three `Clip_Inner` helpers used `BeEquivalentTo`, which accepted reversed two-element int, float and double arrays. They now check order. See also [sorting](sorting.md#following-a-three-span-sort).
 
+### MathSpan and non-finite values in .NET
+
+**Owner decision · 2 January 2027.** Keep ordinary floating-point arithmetic in `Sum`, `Mean`, `Multiply`, `SumOfSquares` and `SumSquaredDelta`. The [XML comments](../Redzen/MathSpan.cs) and [non-finite tests](../Redzen.Tests/MathSpanNonFiniteTests.cs) describe the existing results without adding checks to the loops. Review `Clip`, the compensated methods, `MeanSquaredDelta`, extrema and medians separately. Their existing contracts still apply.
+
+**Examples.** For [−∞, +∞], the sum and mean are NaN but the sum of squares is +∞. Subtracting two infinities of the same sign gives NaN, as does multiplying an infinity by zero. A span of 65,536 Half values with one +∞ and otherwise zeros has a NaN mean because the length also converts to infinity. On .NET 8.0.34 all 59 MathSpan tests passed with 256-bit vectors, 128-bit vectors and hardware intrinsics disabled. The 22 compiled MathSpan method bodies matched the pre-edit Release build byte for byte.
+
+SharpNEAT expected finite inputs. The [finite-input timings](mathspan-performance.md) separate the cost of checking for NaNs from the choice of vector instructions and the cost of widening arithmetic.
+
+**Design discussion · 2 January 2027.** On Windows x64, reducing `[3, NaN, 1]` with [scalar generic maths](https://learn.microsoft.com/en-us/dotnet/standard/floating-point#minimum-and-maximum) gave (NaN, NaN) for `T.Min` and `T.Max`, and (1, 3) for `T.MinNumber` and `T.MaxNumber`. LINQ gave (NaN, 3) because it orders NaN below every number. This held for Half, float and double on .NET 8.0.34, 9.0.23, 10.0.16 and 11.0.1. Ignoring NaNs still includes infinities.
+
+**Span comparison.** With System.Numerics.Tensors 10.0.0 on .NET 8 and 10, and 11.0.0 on .NET 11, move one NaN through spans of ones of lengths 2–65 with hardware intrinsics on and off. [TensorPrimitives.Min](https://learn.microsoft.com/en-us/dotnet/api/system.numerics.tensors.tensorprimitives.min?view=net-10.0-pp), `Max`, `Sum`, `Average` and `SumOfSquares` always returned NaN. The span `MinNumber` and `MaxNumber` also returned NaN for `[3, NaN, 1]` in all three precisions. See [runtime issue 133346](https://github.com/dotnet/runtime/issues/133346). On .NET 8 with SIMD, `TensorPrimitives.Clamp<double>` with bounds (NaN, 0) mapped ones to zero at length 1 and NaN at length 65. Rejecting NaN bounds before writing avoids this ambiguity.
+
+**Median question.** For sorted `[NaN, 1, 3]`, taking the middle gives 1, excluding NaN gives 2 and propagating it gives NaN. With .NET default ordering or its reverse, any NaNs reach an endpoint. Checking both ends would allow propagation in constant time. This requires a stronger ordering assumption than just having the middle values in place. No change agreed.
+
 ## Prime helper boundaries
 
 [PrimeUtils](../Redzen/PrimeUtils.cs) advertises the smallest prime at or above a non-negative input. The old table started with 1, ended at 709 and was used below 719. Against a sieve, 0 and 1 mapped to 1 and ceilings 710–718 threw. `IsPrime` returned true for 1 and for −1, −3 and −9, which skipped the divisor loop.
