@@ -41,7 +41,7 @@ public static class TimSort
     public static void Sort<T>(Span<T> span, ref T[]? work)
         where T : IComparable<T>
     {
-        SortValidation.ValidateWorkspace(span, ref work);
+        TimSortValidation.ValidateWorkspace(span, ref work);
 
         TimSort<T>.Sort(span, ref work);
     }
@@ -94,9 +94,7 @@ public static class TimSort
         where K : IComparable<K>
     {
         SortValidation.ValidateInputs(keys, vals);
-        SortValidation.ValidateWorkArrays(ref work, ref workv);
-        SortValidation.ValidateWorkspace(keys, ref work, ref workv);
-        SortValidation.ValidateWorkspace(vals, ref work, ref workv);
+        TimSortValidation.ValidateWorkspace(keys, vals, ref work, ref workv);
 
         TimSort<K, V>.Sort(
             keys, vals,
@@ -163,12 +161,7 @@ public static class TimSort
         where K : IComparable<K>
     {
         SortValidation.ValidateInputs(keys, vals, wals);
-        SortValidation.ValidateWorkArrays(ref work, ref workv);
-        SortValidation.ValidateWorkArrays(ref work, ref workw);
-        SortValidation.ValidateWorkArrays(ref workv, ref workw);
-        SortValidation.ValidateWorkspace(keys, ref work, ref workv, ref workw);
-        SortValidation.ValidateWorkspace(vals, ref work, ref workv, ref workw);
-        SortValidation.ValidateWorkspace(wals, ref work, ref workv, ref workw);
+        TimSortValidation.ValidateWorkspace(keys, vals, wals, ref work, ref workv, ref workw);
 
         TimSort<K, V, W>.Sort(
             keys, vals, wals,

@@ -9,10 +9,15 @@ public class TimSortWorkspaceTests
     {
         int[] keys = [2, 1];
         int[][] vals = [[20], [10]];
+        int[] wals = [200, 100];
+        int[] work = new int[2];
         int[][] workv = [new int[2], new int[2]];
         int[] original = workv[0];
 
+        // Check both orders of the jagged array and the variable inside it.
         Assert.Throws<ArgumentException>(() => TimSort.Sort<int, int[]>(keys, vals, ref workv[0], ref workv));
+        Assert.Throws<ArgumentException>(() => TimSort.Sort<int, int[], int>(
+            keys, vals, wals, ref work, ref workv, ref workv[0]));
         Assert.Equal([2, 1], keys);
         Assert.Same(original, workv[0]);
     }
