@@ -95,7 +95,9 @@ All 230 MathSpan, FloatUtils, HistogramData, CircularBufferWithStats and PrimeUt
 
 **Zero signs.** The clipping tests check numerical equality. On Windows x64, fill `Vector<double>.Count + 1` elements with −0 and clip to [+0, +∞]. With 256-bit vectors .NET 8.0.34 retained all negative zeros. On .NET 9.0.23, 10.0.16 and 11.0.1 the vector became positive zeros and the scalar tail retained −0. No guarantee about the sign of a zero tie was added.
 
-**Still to review.** The compensated methods, `MeanSquaredDelta`, extrema and medians retain their existing contracts. SharpNEAT expected finite inputs. The [finite-input timings](mathspan-performance.md) separate the cost of checking for NaNs from the choice of vector instructions and the cost of widening arithmetic.
+**Compensated arithmetic · 2 January 2027.** Ordinary and compensated sums and means share the [same rules for non-finite inputs](compensated-sums.md#non-finite-inputs-and-intermediate-overflow). Intermediate overflow can still make the results differ.
+
+**Still to review.** `MeanSquaredDelta`, extrema and the floating-point median retain their existing contracts. SharpNEAT expected finite inputs. The [finite-input timings](mathspan-performance.md) separate the cost of checking for NaNs from the choice of vector instructions and the cost of widening arithmetic.
 
 **Design discussion · 2 January 2027.** On Windows x64, reducing `[3, NaN, 1]` with [scalar generic maths](https://learn.microsoft.com/en-us/dotnet/standard/floating-point#minimum-and-maximum) gave (NaN, NaN) for `T.Min` and `T.Max`, and (1, 3) for `T.MinNumber` and `T.MaxNumber`. LINQ gave (NaN, 3) because it orders NaN below every number. This held for Half, float and double on .NET 8.0.34, 9.0.23, 10.0.16 and 11.0.1. Ignoring NaNs still includes infinities.
 

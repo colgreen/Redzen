@@ -282,9 +282,10 @@ public static class MathSpan
     /// <remarks>
     /// For binary floating-point types, this divides <see cref="Sum{T}"/> by the length in the element type.
     /// The mean is NaN if any element is NaN or if the span contains infinities of both signs.
-    /// An infinite sum divided by a finite length gives infinity of the same sign. If the length
-    /// also overflows to infinity, as can happen with <see cref="Half"/>, the mean is NaN.
-    /// Rounding or overflow can affect the result. Use <see cref="MeanCompensated{T}"/> for greater accuracy.
+    /// Otherwise, an infinite element gives infinity of the same sign unless a partial sum or
+    /// the length overflows. For example, a length of 65,536 converts to infinity in
+    /// <see cref="Half"/>, so dividing an infinite sum by that length gives NaN.
+    /// <see cref="MeanCompensated{T}"/> can reduce rounding error and avoid intermediate overflow.
     /// For <see cref="decimal"/>, the calculation avoids overflow of the intermediate sum.
     /// </remarks>
     public static T Mean<T>(ReadOnlySpan<T> s)
@@ -322,7 +323,10 @@ public static class MathSpan
     /// <param name="s">The span.</param>
     /// <returns>The arithmetic mean, or zero if the span is empty.</returns>
     /// <remarks>
-    /// Retains small contributions that <see cref="Mean{T}"/> can lose to rounding.
+    /// The mean is NaN if any element is NaN or if the span contains infinities of both signs.
+    /// Otherwise, an infinite element gives infinity of the same sign.
+    /// The span length is exact in double precision, even when it exceeds <see cref="Half.MaxValue"/>.
+    /// Compensation can retain small contributions that <see cref="Mean{T}"/> loses to rounding.
     /// The mean can be finite even when <see cref="SumCompensated{T}"/> would overflow.
     /// The same limits on precision and addition order apply as for <see cref="SumCompensated{T}"/>.
     /// </remarks>
@@ -339,10 +343,17 @@ public static class MathSpan
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
         CompensatedSum sum = default;
-        if((typeof(T) == typeof(double) || typeof(T) == typeof(float))
-            && Vector.IsHardwareAccelerated && s.Length >= Vector<T>.Count * 4)
+        if(Vector.IsHardwareAccelerated
+            && (typeof(T) == typeof(double) || typeof(T) == typeof(float))
+            && s.Length >= Vector<T>.Count * 4)
         {
-            s = s.Slice(AccumulateVectors(s, ref sum));
+            int consumed = typeof(T) == typeof(double)
+                ? AccumulateVectors(MemoryMarshal.Cast<T, double>(s), ref sum)
+                : AccumulateVectors(MemoryMarshal.Cast<T, float>(s), ref sum);
+
+            // A non-finite lane leaves sum untouched and consumes zero elements.
+            // The scalar loop then retries the whole span instead of just the tail.
+            s = s.Slice(consumed);
         }
 
         foreach(T value in s)
@@ -351,65 +362,54 @@ public static class MathSpan
         return sum;
     }
 
-    private static int AccumulateVectors<T>(ReadOnlySpan<T> s, ref CompensatedSum total)
-        where T : struct
+    private static int AccumulateVectors(ReadOnlySpan<double> s, ref CompensatedSum total)
     {
         int length = s.Length;
-        var sum = Vector<double>.Zero;
-        var correction = Vector<double>.Zero;
-        var sumHi = Vector<double>.Zero;
-        var correctionHi = Vector<double>.Zero;
+        CompensatedVectorSum lanes = default;
         do
         {
-            var values = new Vector<T>(s);
-            if(typeof(T) == typeof(float))
-            {
-                Vector.Widen(Vector.AsVectorSingle(values), out var lo, out var hi);
-                AddVector(ref sum, ref correction, lo);
-                AddVector(ref sumHi, ref correctionHi, hi);
-            }
-            else
-            {
-                AddVector(ref sum, ref correction, Vector.AsVectorDouble(values));
-            }
-
-            s = s.Slice(Vector<T>.Count);
+            lanes.Add(new Vector<double>(s));
+            s = s.Slice(Vector<double>.Count);
         }
-        while(s.Length >= Vector<T>.Count);
+        while(s.Length >= Vector<double>.Count);
 
-        // Retry in the scalar accumulator if a lane overflowed or contained
-        // a non-finite value. It handles scaling and infinities explicitly.
-        var infinity = new Vector<double>(double.PositiveInfinity);
-        if(!Vector.LessThanAll(Vector.Abs(sum), infinity)
-            || (typeof(T) == typeof(float) && !Vector.LessThanAll(Vector.Abs(sumHi), infinity)))
-        {
+        if(!lanes.IsFinite)
             return 0;
-        }
 
-        // Add corrections separately so that cancellation between lanes can recover them.
         for(int i=0; i < Vector<double>.Count; i++)
-        {
-            total.Add(sum[i]);
-            total.Add(correction[i]);
-            if(typeof(T) == typeof(float))
-            {
-                total.Add(sumHi[i]);
-                total.Add(correctionHi[i]);
-            }
-        }
+            lanes.AddLaneTo(i, ref total);
 
         return length - s.Length;
     }
 
-    private static void AddVector(ref Vector<double> sum, ref Vector<double> correction, Vector<double> values)
+    private static int AccumulateVectors(ReadOnlySpan<float> s, ref CompensatedSum total)
     {
-        // Apply the same Neumaier correction as CompensatedSum independently to each lane.
-        var next = sum + values;
-        correction += Vector.ConditionalSelect(
-            Vector.GreaterThanOrEqual(Vector.Abs(sum), Vector.Abs(values)),
-            (sum - next) + values,
-            (values - next) + sum);
-        sum = next;
+        int length = s.Length;
+
+        // Each float vector widens to two double vectors. Keep a separate
+        // sum and correction for each original lane.
+        CompensatedVectorSum lower = default;
+        CompensatedVectorSum upper = default;
+        do
+        {
+            Vector.Widen(new Vector<float>(s), out var lo, out var hi);
+            lower.Add(lo);
+            upper.Add(hi);
+            s = s.Slice(Vector<float>.Count);
+        }
+        while(s.Length >= Vector<float>.Count);
+
+        if(!lower.IsFinite || !upper.IsFinite)
+            return 0;
+
+        // Interleave the halves to preserve the order of additions.
+        for(int i=0; i < Vector<double>.Count; i++)
+        {
+            lower.AddLaneTo(i, ref total);
+            upper.AddLaneTo(i, ref total);
+        }
+
+        return length - s.Length;
     }
 
     /// <summary>
@@ -699,9 +699,11 @@ public static class MathSpan
     /// <returns>The sum of the elements, or zero if the span is empty.</returns>
     /// <remarks>
     /// Accumulates in the element type. For binary floating-point types, the sum is NaN if any
-    /// element is NaN or if the calculation adds infinities of opposite signs. Adding a finite
-    /// value to an infinity preserves its sign. The order of additions can vary with the vector
-    /// width and affect rounding and overflow. Use <see cref="SumCompensated{T}"/> to reduce rounding error.
+    /// element is NaN or if the span contains infinities of both signs. Otherwise, an infinite
+    /// element gives infinity of the same sign unless a partial sum overflows to the opposite
+    /// infinity, in which case the result is NaN.
+    /// The order of additions can vary with the vector width and affect rounding and overflow.
+    /// Use <see cref="SumCompensated{T}"/> to reduce rounding error.
     /// </remarks>
     public static T Sum<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
@@ -743,7 +745,9 @@ public static class MathSpan
     /// <param name="s">The span.</param>
     /// <returns>The sum of the elements, or zero if the span is empty.</returns>
     /// <remarks>
-    /// Retains small contributions that <see cref="Sum{T}"/> can lose to rounding.
+    /// The sum is NaN if any element is NaN or if the span contains infinities of both signs.
+    /// Otherwise, an infinite element gives infinity of the same sign.
+    /// Compensation can retain small contributions that <see cref="Sum{T}"/> loses to rounding.
     /// The order of additions can vary with the vector width and affect the result.
     /// Scaling after intermediate overflow can round very small doubles to zero.
     /// The final sum can still overflow the element type. To calculate a mean,

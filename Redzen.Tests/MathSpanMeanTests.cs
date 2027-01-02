@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace Redzen;
@@ -19,6 +20,20 @@ public class MathSpanMeanTests
         Assert.Equal(0f, MathSpan.Mean<float>(singles));
         Assert.Equal(3f, MathSpan.SumCompensated<float>(singles));
         Assert.Equal(1f, MathSpan.MeanCompensated<float>(singles));
+    }
+
+    [Fact]
+    public void NFloatCompensationPreservesSmallContributionsAtBothPrecisions()
+    {
+        // At 2^24, adding one rounds back to 2^24 in single precision.
+        NFloat large = 1 << 24;
+        NFloat[] values = [large, 1, -large];
+        NFloat ordinarySum = Environment.Is64BitProcess ? 1 : 0;
+
+        Assert.Equal(ordinarySum, MathSpan.Sum<NFloat>(values));
+        Assert.Equal(ordinarySum / 3, MathSpan.Mean<NFloat>(values));
+        Assert.Equal((NFloat)1, MathSpan.SumCompensated<NFloat>(values));
+        Assert.Equal(new NFloat(1d / 3), MathSpan.MeanCompensated<NFloat>(values));
     }
 
     [Fact]
@@ -44,6 +59,46 @@ public class MathSpanMeanTests
             Assert.Equal(T.CreateChecked(n - 2), MathSpan.SumCompensated<T>(span));
             Assert.Equal(T.CreateChecked((double)(n - 2) / n), MathSpan.MeanCompensated<T>(span));
         }
+    }
+
+    [Fact]
+    public void WidenedFloatHalvesKeepSeparateCorrections()
+    {
+        int width = Vector<float>.Count;
+        int half = width / 2;
+        var values = new float[4 * width];
+
+        // The first lane of the lower half needs a correction of 1. Sharing it
+        // with the upper half would round that 1 away when added to 2^60.
+        values[0] = MathF.ScaleB(1, 120);
+        values[half] = MathF.ScaleB(1, 60);
+        values[width] = 1;
+        values[width + half] = -values[half];
+        values[2 * width] = -values[0];
+
+        // Cancel the largest terms immediately in scalar order too.
+        values[1] = -values[0];
+        values[(2 * width) + 1] = values[0];
+
+        Assert.Equal(1f, MathSpan.SumCompensated<float>(values));
+        Assert.Equal(1f / values.Length, MathSpan.MeanCompensated<float>(values));
+    }
+
+    [Fact]
+    public void OverflowInOneLaneRetriesTheWholeSpanOnce()
+    {
+        int width = Vector<double>.Count;
+        var values = new double[(4 * width) + 1];
+
+        // The second lane overflows before cancellation. The scalar retry
+        // must count both the first lane and the tail exactly once.
+        values[0] = 2;
+        values[1] = values[width + 1] = double.MaxValue;
+        values[(2 * width) + 1] = values[(3 * width) + 1] = double.MinValue;
+        values[^1] = 1;
+
+        Assert.Equal(3d, MathSpan.SumCompensated<double>(values));
+        Assert.Equal(3d / values.Length, MathSpan.MeanCompensated<double>(values));
     }
 
     [Fact]
@@ -117,6 +172,7 @@ public class MathSpanMeanTests
         CheckMean<Half>();
         CheckMean<float>();
         CheckMean<double>();
+        CheckMean<NFloat>();
         Assert.Equal(double.MaxValue, MathSpan.MeanCompensated<double>(Enumerable.Repeat(double.MaxValue, 5).ToArray()));
     }
 

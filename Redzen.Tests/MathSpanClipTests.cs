@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace Redzen;
@@ -15,6 +16,7 @@ public class MathSpanClipTests
         CheckInvalidBounds<Half>();
         CheckInvalidBounds<float>();
         CheckInvalidBounds<double>();
+        CheckInvalidBounds<NFloat>();
     }
 
     private static void CheckInvalidBounds<T>()
@@ -45,6 +47,7 @@ public class MathSpanClipTests
         CheckClipping<Half>();
         CheckClipping<float>();
         CheckClipping<double>();
+        CheckClipping<NFloat>();
     }
 
     private static void CheckClipping<T>()
