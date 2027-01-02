@@ -279,45 +279,46 @@ internal static class IntroSort<K,V,W>
     //   the CompareTo methods that would otherwise be used on these primitives add non-trivial overhead,
     //   in particular for floating point where the CompareTo methods need to factor in NaNs.
     // - The public API requires callers to exclude NaN keys before sorting.
-    // - The `? true : false` is to work-around poor codegen: https://github.com/dotnet/runtime/issues/37904#issuecomment-644180265.
+    // - Keep the ternary for the overloaded Half operators. Removing it changes the generated IL
+    //   and slowed some .NET 8 x64 sorts. See memory/sorting.md.
     // - These are duplicated here rather than being on a helper type due to current limitations around generic inlining.
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // compiles to a single comparison or method call
     private static bool LessThan(ref K left, ref K right)
     {
-        if(typeof(K) == typeof(byte)) return (byte)(object)left < (byte)(object)right ? true : false;
-        if(typeof(K) == typeof(sbyte)) return (sbyte)(object)left < (sbyte)(object)right ? true : false;
-        if(typeof(K) == typeof(ushort)) return (ushort)(object)left < (ushort)(object)right ? true : false;
-        if(typeof(K) == typeof(short)) return (short)(object)left < (short)(object)right ? true : false;
-        if(typeof(K) == typeof(uint)) return (uint)(object)left < (uint)(object)right ? true : false;
-        if(typeof(K) == typeof(int)) return (int)(object)left < (int)(object)right ? true : false;
-        if(typeof(K) == typeof(ulong)) return (ulong)(object)left < (ulong)(object)right ? true : false;
-        if(typeof(K) == typeof(long)) return (long)(object)left < (long)(object)right ? true : false;
-        if(typeof(K) == typeof(nuint)) return (nuint)(object)left < (nuint)(object)right ? true : false;
-        if(typeof(K) == typeof(nint)) return (nint)(object)left < (nint)(object)right ? true : false;
-        if(typeof(K) == typeof(float)) return (float)(object)left < (float)(object)right ? true : false;
-        if(typeof(K) == typeof(double)) return (double)(object)left < (double)(object)right ? true : false;
+        if(typeof(K) == typeof(byte)) return (byte)(object)left < (byte)(object)right;
+        if(typeof(K) == typeof(sbyte)) return (sbyte)(object)left < (sbyte)(object)right;
+        if(typeof(K) == typeof(ushort)) return (ushort)(object)left < (ushort)(object)right;
+        if(typeof(K) == typeof(short)) return (short)(object)left < (short)(object)right;
+        if(typeof(K) == typeof(uint)) return (uint)(object)left < (uint)(object)right;
+        if(typeof(K) == typeof(int)) return (int)(object)left < (int)(object)right;
+        if(typeof(K) == typeof(ulong)) return (ulong)(object)left < (ulong)(object)right;
+        if(typeof(K) == typeof(long)) return (long)(object)left < (long)(object)right;
+        if(typeof(K) == typeof(nuint)) return (nuint)(object)left < (nuint)(object)right;
+        if(typeof(K) == typeof(nint)) return (nint)(object)left < (nint)(object)right;
+        if(typeof(K) == typeof(float)) return (float)(object)left < (float)(object)right;
+        if(typeof(K) == typeof(double)) return (double)(object)left < (double)(object)right;
         if(typeof(K) == typeof(Half)) return (Half)(object)left < (Half)(object)right ? true : false;
-        return left.CompareTo(right) < 0 ? true : false;
+        return left.CompareTo(right) < 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // compiles to a single comparison or method call
     private static bool GreaterThan(ref K left, ref K right)
     {
-        if(typeof(K) == typeof(byte)) return (byte)(object)left > (byte)(object)right ? true : false;
-        if(typeof(K) == typeof(sbyte)) return (sbyte)(object)left > (sbyte)(object)right ? true : false;
-        if(typeof(K) == typeof(ushort)) return (ushort)(object)left > (ushort)(object)right ? true : false;
-        if(typeof(K) == typeof(short)) return (short)(object)left > (short)(object)right ? true : false;
-        if(typeof(K) == typeof(uint)) return (uint)(object)left > (uint)(object)right ? true : false;
-        if(typeof(K) == typeof(int)) return (int)(object)left > (int)(object)right ? true : false;
-        if(typeof(K) == typeof(ulong)) return (ulong)(object)left > (ulong)(object)right ? true : false;
-        if(typeof(K) == typeof(long)) return (long)(object)left > (long)(object)right ? true : false;
-        if(typeof(K) == typeof(nuint)) return (nuint)(object)left > (nuint)(object)right ? true : false;
-        if(typeof(K) == typeof(nint)) return (nint)(object)left > (nint)(object)right ? true : false;
-        if(typeof(K) == typeof(float)) return (float)(object)left > (float)(object)right ? true : false;
-        if(typeof(K) == typeof(double)) return (double)(object)left > (double)(object)right ? true : false;
+        if(typeof(K) == typeof(byte)) return (byte)(object)left > (byte)(object)right;
+        if(typeof(K) == typeof(sbyte)) return (sbyte)(object)left > (sbyte)(object)right;
+        if(typeof(K) == typeof(ushort)) return (ushort)(object)left > (ushort)(object)right;
+        if(typeof(K) == typeof(short)) return (short)(object)left > (short)(object)right;
+        if(typeof(K) == typeof(uint)) return (uint)(object)left > (uint)(object)right;
+        if(typeof(K) == typeof(int)) return (int)(object)left > (int)(object)right;
+        if(typeof(K) == typeof(ulong)) return (ulong)(object)left > (ulong)(object)right;
+        if(typeof(K) == typeof(long)) return (long)(object)left > (long)(object)right;
+        if(typeof(K) == typeof(nuint)) return (nuint)(object)left > (nuint)(object)right;
+        if(typeof(K) == typeof(nint)) return (nint)(object)left > (nint)(object)right;
+        if(typeof(K) == typeof(float)) return (float)(object)left > (float)(object)right;
+        if(typeof(K) == typeof(double)) return (double)(object)left > (double)(object)right;
         if(typeof(K) == typeof(Half)) return (Half)(object)left > (Half)(object)right ? true : false;
-        return left.CompareTo(right) > 0 ? true : false;
+        return left.CompareTo(right) > 0;
     }
 
 #pragma warning restore IDE0075 // Simplify conditional expression

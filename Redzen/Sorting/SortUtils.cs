@@ -215,6 +215,7 @@ public static class SortUtils
 #pragma warning disable IDE0075 // Simplify conditional expression
 
     // Both helpers assume non-null elements and no NaNs. Keep large structs by ref.
+    // Keep the ternary on the overloaded Half operators to preserve the generated IL.
     // For reference types, loading the receiver into a local lets the .NET 8 JIT inline
     // CompareTo for sealed keys. Calling it on the ref parameter can leave an interface
     // call per pair. See SortUtilsBenchmarks.IsSortedAscending_ReferenceKeys.
@@ -223,19 +224,19 @@ public static class SortUtils
     private static bool GreaterThan<T>(ref T left, ref T right)
         where T : IComparable<T>
     {
-        if(typeof(T) == typeof(byte)) return (byte)(object)left > (byte)(object)right ? true : false;
-        if(typeof(T) == typeof(sbyte)) return (sbyte)(object)left > (sbyte)(object)right ? true : false;
-        if(typeof(T) == typeof(ushort)) return (ushort)(object)left > (ushort)(object)right ? true : false;
-        if(typeof(T) == typeof(short)) return (short)(object)left > (short)(object)right ? true : false;
-        if(typeof(T) == typeof(uint)) return (uint)(object)left > (uint)(object)right ? true : false;
-        if(typeof(T) == typeof(int)) return (int)(object)left > (int)(object)right ? true : false;
-        if(typeof(T) == typeof(ulong)) return (ulong)(object)left > (ulong)(object)right ? true : false;
-        if(typeof(T) == typeof(long)) return (long)(object)left > (long)(object)right ? true : false;
-        if(typeof(T) == typeof(nuint)) return (nuint)(object)left > (nuint)(object)right ? true : false;
-        if(typeof(T) == typeof(nint)) return (nint)(object)left > (nint)(object)right ? true : false;
+        if(typeof(T) == typeof(byte)) return (byte)(object)left > (byte)(object)right;
+        if(typeof(T) == typeof(sbyte)) return (sbyte)(object)left > (sbyte)(object)right;
+        if(typeof(T) == typeof(ushort)) return (ushort)(object)left > (ushort)(object)right;
+        if(typeof(T) == typeof(short)) return (short)(object)left > (short)(object)right;
+        if(typeof(T) == typeof(uint)) return (uint)(object)left > (uint)(object)right;
+        if(typeof(T) == typeof(int)) return (int)(object)left > (int)(object)right;
+        if(typeof(T) == typeof(ulong)) return (ulong)(object)left > (ulong)(object)right;
+        if(typeof(T) == typeof(long)) return (long)(object)left > (long)(object)right;
+        if(typeof(T) == typeof(nuint)) return (nuint)(object)left > (nuint)(object)right;
+        if(typeof(T) == typeof(nint)) return (nint)(object)left > (nint)(object)right;
 
-        if(typeof(T) == typeof(float)) return (float)(object)left > (float)(object)right ? true : false;
-        if(typeof(T) == typeof(double)) return (double)(object)left > (double)(object)right ? true : false;
+        if(typeof(T) == typeof(float)) return (float)(object)left > (float)(object)right;
+        if(typeof(T) == typeof(double)) return (double)(object)left > (double)(object)right;
         if(typeof(T) == typeof(Half)) return (Half)(object)left > (Half)(object)right ? true : false;
         if(typeof(T).IsValueType) return left.CompareTo(right) > 0;
 
@@ -247,19 +248,19 @@ public static class SortUtils
     private static bool Equal<T>(ref T left, ref T right)
         where T : IComparable<T>
     {
-        if(typeof(T) == typeof(byte)) return (byte)(object)left == (byte)(object)right ? true : false;
-        if(typeof(T) == typeof(sbyte)) return (sbyte)(object)left == (sbyte)(object)right ? true : false;
-        if(typeof(T) == typeof(ushort)) return (ushort)(object)left == (ushort)(object)right ? true : false;
-        if(typeof(T) == typeof(short)) return (short)(object)left == (short)(object)right ? true : false;
-        if(typeof(T) == typeof(uint)) return (uint)(object)left == (uint)(object)right ? true : false;
-        if(typeof(T) == typeof(int)) return (int)(object)left == (int)(object)right ? true : false;
-        if(typeof(T) == typeof(ulong)) return (ulong)(object)left == (ulong)(object)right ? true : false;
-        if(typeof(T) == typeof(long)) return (long)(object)left == (long)(object)right ? true : false;
-        if(typeof(T) == typeof(nuint)) return (nuint)(object)left == (nuint)(object)right ? true : false;
-        if(typeof(T) == typeof(nint)) return (nint)(object)left == (nint)(object)right ? true : false;
+        if(typeof(T) == typeof(byte)) return (byte)(object)left == (byte)(object)right;
+        if(typeof(T) == typeof(sbyte)) return (sbyte)(object)left == (sbyte)(object)right;
+        if(typeof(T) == typeof(ushort)) return (ushort)(object)left == (ushort)(object)right;
+        if(typeof(T) == typeof(short)) return (short)(object)left == (short)(object)right;
+        if(typeof(T) == typeof(uint)) return (uint)(object)left == (uint)(object)right;
+        if(typeof(T) == typeof(int)) return (int)(object)left == (int)(object)right;
+        if(typeof(T) == typeof(ulong)) return (ulong)(object)left == (ulong)(object)right;
+        if(typeof(T) == typeof(long)) return (long)(object)left == (long)(object)right;
+        if(typeof(T) == typeof(nuint)) return (nuint)(object)left == (nuint)(object)right;
+        if(typeof(T) == typeof(nint)) return (nint)(object)left == (nint)(object)right;
 
-        if(typeof(T) == typeof(float)) return (float)(object)left == (float)(object)right ? true : false;
-        if(typeof(T) == typeof(double)) return (double)(object)left == (double)(object)right ? true : false;
+        if(typeof(T) == typeof(float)) return (float)(object)left == (float)(object)right;
+        if(typeof(T) == typeof(double)) return (double)(object)left == (double)(object)right;
         if(typeof(T) == typeof(Half)) return (Half)(object)left == (Half)(object)right ? true : false;
         if(typeof(T).IsValueType) return left.CompareTo(right) == 0;
 

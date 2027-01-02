@@ -34,7 +34,7 @@ The following .NET 8 examples describe the release baseline.
 
 The first 17.0.0 candidate (`faefd53`) used `Comparer<T>.Default` for floating-point and reference comparisons in [SortUtils](../Redzen/Sorting/SortUtils.cs). This nearly doubled the time to check sorted floats with ties. The revised overloads use direct comparisons for Half, float and double, as [TimSort](../Redzen/Sorting/TimSortUtils.cs) and [IntroSort](../Redzen/Sorting/IntroSortOfKVW.cs) already did. Neither sorting algorithm calls `SortUtils`.
 
-For other types the helpers call `CompareTo`. Keep the receiver by reference for structs. For classes, loading the object reference into a local allowed the .NET 8 JIT to inline the sealed key comparison. Calling `CompareTo` on the `ref T` parameter left an interface call in the compiled benchmark loop and took 16.04 µs for the reference workload below.
+The ten integer types from byte and sbyte through nuint and nint also have direct comparisons. For other types the helpers call `CompareTo`. Keep the receiver by reference for structs. For classes, loading the object reference into a local allowed the .NET 8 JIT to inline the sealed key comparison. Calling `CompareTo` on the `ref T` parameter left an interface call in the compiled benchmark loop and took 16.04 µs for the reference workload below.
 
 Mean µs per full `IsSortedAscending` check of 10,000 items on Windows x64, .NET 8.0.34.
 
@@ -49,6 +49,29 @@ Compile the same [SortUtilsBenchmarks](../Redzen.Benchmarks/Sorting/SortUtilsBen
 Whole `SortUnstable` calls were close to 16.0.0. With 10,000 shuffled keys, the published and revised versions took 393 and 389 µs for floats, 903 and 869 µs for objects. For each index use integer key `i / 8`, shuffle once with `new System.Random(12345).Shuffle(keys)`, then cast to floats or construct one object per key. Include the copy to a working array in each call. Start the Redzen source at seed 1 and use 384 calls per iteration. The initial candidate's object timings varied too much to infer a reliable speedup.
 
 **Package check.** The fast and explicit default comparer paths agreed on all 46,655 inputs of length 0–5 drawn from six values for each of five types. Use negative infinity, −1, −0, +0, 1 and positive infinity for Half, float and double. For reference objects and large structs, use six distinct records with keys `i / 2` and compare only keys. Start both sources at seed 1. Compare sortedness before and after, the exact output (including zero sign and record identity) and the next random word after each shuffle.
+
+**Owner decision · 2 January 2027.** Keep `? true : false` only for the overloaded `Half` operators in [SortUtils](../Redzen/Sorting/SortUtils.cs) (`GreaterThan` for sortedness, `Equal` for ties) and [TimSortUtils.LessThan](../Redzen/Sorting/TimSortUtils.cs), as in [IntroSort](#introsort-primitive-comparisons). Removing 24 and 13 ternaries respectively preserved the generated IL. All 654 method bodies in the Release DLL matched `3140e5d` byte for byte (SDK 11.0.101, net8.0).
+
+**Verification.** Repeat the package check above for all 13 specialisations, decimal and both record types. For integers and decimal use the minimum, −1 converted with `CreateTruncating`, 0, 1, 2 and the maximum. Add random, sorted and reversed inputs at lengths 15–17, 31–33, 64, 65, 127, 256, 257, 1,024 and 10,000 (`System.Random` seed 123). All 149,920 cases agreed. On the same inputs all six TimSort overloads matched stable `OrderBy` over original indices (899,520 calls). Track indices and their complements as payloads and reuse returned work arrays.
+
+### IntroSort primitive comparisons
+
+**Owner decision · 2 January 2027.** Keep the 13 specialisations in [LessThan and GreaterThan](../Redzen/Sorting/IntroSortOfKVW.cs) and the ternaries only on `Half`. Type tests and boxing disappear from the optimised `int` partition loop. The floating-point operators rely on [excluding NaN keys](#input-restrictions-and-mutation).
+
+**Compiler history.** The [2020 JIT workaround](https://github.com/dotnet/runtime/issues/37904#issuecomment-644180265) adds `? true : false` to a comparison. [Roslyn PR 67191](https://github.com/dotnet/roslyn/pull/67191) merged on 17 April 2023. [SDK 7.0.400](https://github.com/dotnet/sdk/blob/v7.0.400/eng/Version.Details.xml#L74-L78) shipped Roslyn 4.7 on [8 August 2023](https://github.com/dotnet/core/blob/main/release-notes/7.0/7.0.10/7.0.10.md). Compile the five helpers before and after cleanup with `Microsoft.Net.Compilers.Toolset` and `-optimize+`. With either .NET 5 or 8 references, all five IL bodies differed on 4.6.0 and matched on 4.7.0 and 4.8.0. The compiler can thus remove the distinction before the JIT sees it. The [later JIT issue closure](https://github.com/dotnet/runtime/issues/37904#issuecomment-4320465682) dates a separate check.
+
+**Release check.** Removing the other 26 ternaries left both methods' IL byte-identical to `3140e5d` in the built net8.0 DLLs (SDK 11.0.101, `GetMethodBody().GetILAsByteArray()`, 834 bytes each). Both DLLs produced the same key order and record permutation in 159,056 cases, including 448 forced heapsorts. Check the 13 specialisations plus decimal, string and a struct with reversed ordering. Use original indices and their complements as `int` and `long` payloads, all sequences of length 0–8 over three keys, then random, extreme, sorted and reversed inputs around 24 through 50,000 (`System.Random` seed 137). Include infinities and both signs of zero. Pass depth zero to `IntroSortInner` to force heapsort above 24.
+
+Removing the final two ternaries in an experiment dropped three IL bytes per method. With `DOTNET_TieredCompilation=0` and `DOTNET_JitDisasmDiffable=1`, removing all ternaries changed optimised .NET 8 instructions only for `Half` among the 13 types. Compare `IntroSortInner`, `PickPivotAndPartition`, `InsertionSort` and `DownHeap` with two `int` value spans.
+
+**Whole-sort timings.** Percentage increase over `3140e5d` when replacing both helpers with `left.CompareTo(right) < 0` or `> 0`, Windows x64, Ryzen 7 PRO 5750GE, .NET 8.0.34, default tiering.
+
+| 50,000 keys | int | long | float | double | Half |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random | 4.4% | 2.5% | 5.5% | 6.2% | 18.4% |
+| Already sorted | 16.9% | 16.6% | 22.2% | 23.4% | 38.0% |
+
+Compare the original, direct operators without ternaries and `CompareTo` in six processes, one per initial ordering, with `System.Random` seeds 123, 567, 42, 2027, 782 and 3019. Convert `Next()` to the key type, dividing by `(double)int.MaxValue` first for `Half`. For sorted input use ascending indices, dividing by 50,000 for `Half`. Reset keys, indices and their complements outside each timed batch. Rotate the three versions, warm up for nine rounds, then take the median paired time ratio over 18 rounds targeting 7 ms per batch and the median across processes. Changing just the ternaries had a much smaller, variable effect. In 12 additional paired `Half` runs (seeds 2027–2038, 12 warmups, 20 rounds of about 10 ms), removal cost a median 0.8% on random and 1.6% on sorted keys. Some runs favoured removal.
 
 ## Reusing workspace
 

@@ -209,7 +209,7 @@ internal static class TimSortUtils<T>
     //   The core framework sorting algorithm contains additional logic for pre-sorting NaNs to the head of the span/array, and calling
     //   the sort routine proper on the remaining sub-span. Here we take the view that the vast majority of time in numeric computing
     //   you do not plan to include NaNs in the data, i.e. if they are present then it's due to a problem in an upstream calculation.
-    // - The `? true : false` is to work-around poor codegen: https://github.com/dotnet/runtime/issues/37904#issuecomment-644180265.
+    // - Keep the ternary on the overloaded Half operator to preserve the generated IL.
     // - These are duplicated here rather than being on a helper type due to current limitations around generic inlining.
 
     /// <summary>
@@ -221,20 +221,20 @@ internal static class TimSortUtils<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] // compiles to a single comparison or method call
     public static bool LessThan(ref T left, ref T right)
     {
-        if(typeof(T) == typeof(byte)) return (byte)(object)left < (byte)(object)right ? true : false;
-        if(typeof(T) == typeof(sbyte)) return (sbyte)(object)left < (sbyte)(object)right ? true : false;
-        if(typeof(T) == typeof(ushort)) return (ushort)(object)left < (ushort)(object)right ? true : false;
-        if(typeof(T) == typeof(short)) return (short)(object)left < (short)(object)right ? true : false;
-        if(typeof(T) == typeof(uint)) return (uint)(object)left < (uint)(object)right ? true : false;
-        if(typeof(T) == typeof(int)) return (int)(object)left < (int)(object)right ? true : false;
-        if(typeof(T) == typeof(ulong)) return (ulong)(object)left < (ulong)(object)right ? true : false;
-        if(typeof(T) == typeof(long)) return (long)(object)left < (long)(object)right ? true : false;
-        if(typeof(T) == typeof(nuint)) return (nuint)(object)left < (nuint)(object)right ? true : false;
-        if(typeof(T) == typeof(nint)) return (nint)(object)left < (nint)(object)right ? true : false;
-        if(typeof(T) == typeof(float)) return (float)(object)left < (float)(object)right ? true : false;
-        if(typeof(T) == typeof(double)) return (double)(object)left < (double)(object)right ? true : false;
+        if(typeof(T) == typeof(byte)) return (byte)(object)left < (byte)(object)right;
+        if(typeof(T) == typeof(sbyte)) return (sbyte)(object)left < (sbyte)(object)right;
+        if(typeof(T) == typeof(ushort)) return (ushort)(object)left < (ushort)(object)right;
+        if(typeof(T) == typeof(short)) return (short)(object)left < (short)(object)right;
+        if(typeof(T) == typeof(uint)) return (uint)(object)left < (uint)(object)right;
+        if(typeof(T) == typeof(int)) return (int)(object)left < (int)(object)right;
+        if(typeof(T) == typeof(ulong)) return (ulong)(object)left < (ulong)(object)right;
+        if(typeof(T) == typeof(long)) return (long)(object)left < (long)(object)right;
+        if(typeof(T) == typeof(nuint)) return (nuint)(object)left < (nuint)(object)right;
+        if(typeof(T) == typeof(nint)) return (nint)(object)left < (nint)(object)right;
+        if(typeof(T) == typeof(float)) return (float)(object)left < (float)(object)right;
+        if(typeof(T) == typeof(double)) return (double)(object)left < (double)(object)right;
         if(typeof(T) == typeof(Half)) return (Half)(object)left < (Half)(object)right ? true : false;
-        return left.CompareTo(right) < 0 ? true : false;
+        return left.CompareTo(right) < 0;
     }
 
 #pragma warning restore IDE0075 // Simplify conditional expression
