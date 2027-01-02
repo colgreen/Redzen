@@ -413,13 +413,19 @@ public static class MathSpan
     }
 
     /// <summary>
-    /// Calculate the mean of the squared difference for the elements of spans a and b.
+    /// Calculate the mean of the squared differences between corresponding elements of two spans.
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="a">Span a.</param>
     /// <param name="b">Span b.</param>
     /// <returns>The mean squared difference, or zero if both spans are empty.</returns>
-    /// <remarks>For built-in integers the mean is truncated towards zero after division.</remarks>
+    /// <remarks>
+    /// For binary floating-point types, the result is NaN if either span contains NaN or if
+    /// corresponding elements are infinities of the same sign. Otherwise, any infinite
+    /// difference gives positive infinity.
+    /// The mean can be finite even when <see cref="SumSquaredDelta{T}"/> overflows.
+    /// For built-in integers the mean is truncated towards zero after division.
+    /// </remarks>
     /// <exception cref="ArgumentException">The spans have different lengths.</exception>
     /// <exception cref="OverflowException">The integer or decimal result is out of range.</exception>
     public static T MeanSquaredDelta<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
@@ -431,11 +437,8 @@ public static class MathSpan
         if(a.IsEmpty)
             return T.Zero;
 
-        if(typeof(T) == typeof(float))
-        {
-            double mean = MeanSquaredDeltaSingle(MemoryMarshal.Cast<T, float>(a), MemoryMarshal.Cast<T, float>(b));
-            return T.CreateChecked(mean);
-        }
+        if(typeof(T) == typeof(float) || (typeof(T) == typeof(NFloat) && NFloat.Size == sizeof(float)))
+            return T.CreateChecked(MeanSquaredDeltaSingle(a, b));
 
         if(typeof(T) == typeof(Half))
         {
@@ -492,19 +495,24 @@ public static class MathSpan
         }
 
         T total = SumSquaredDelta(a, b);
-        if(typeof(T) == typeof(double) && T.IsInfinity(total))
+        if((typeof(T) == typeof(double) || typeof(T) == typeof(NFloat)) && T.IsInfinity(total))
             return ScaledMeanSquaredDelta(a, b, T.CreateChecked(65_536));
 
         return total / T.CreateChecked(a.Length);
     }
 
-    private static double MeanSquaredDeltaSingle(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    private static double MeanSquaredDeltaSingle<T>(ReadOnlySpan<T> sourceA, ReadOnlySpan<T> sourceB)
+        where T : struct
     {
+        // A 32-bit NFloat stores a single float. Use the scalar loop below for it.
+        var a = MemoryMarshal.Cast<T, float>(sourceA);
+        var b = MemoryMarshal.Cast<T, float>(sourceB);
+
         // Widen before subtracting. Even the largest single-precision difference
         // can be squared and accumulated in double precision for any span length.
         int count = a.Length;
         double sum = 0;
-        if(Vector.IsHardwareAccelerated && a.Length >= Vector<float>.Count)
+        if(Vector.IsHardwareAccelerated && typeof(T) == typeof(float) && a.Length >= Vector<float>.Count)
         {
             var sumLo = Vector<double>.Zero;
             var sumHi = Vector<double>.Zero;

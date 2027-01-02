@@ -92,7 +92,7 @@ public class MathSpanNonFiniteTests
     }
 
     [Fact]
-    public void SumSquaredDeltaDistinguishesEqualAndOppositeInfinities()
+    public void SquaredDifferencesDistinguishEqualAndOppositeInfinities()
     {
         CheckSquaredDeltas<Half>();
         CheckSquaredDeltas<float>();
@@ -114,7 +114,7 @@ public class MathSpanNonFiniteTests
 
         a[0] = T.PositiveInfinity;
         b[^1] = T.NaN;
-        Assert.True(T.IsNaN(MathSpan.SumSquaredDelta<T>(a, b)));
+        AssertSumAndMean(a, b, T.NaN);
 
         void CheckPair(T x, T y, T expected)
         {
@@ -122,10 +122,16 @@ public class MathSpanNonFiniteTests
             {
                 a[i] = x;
                 b[i] = y;
-                Assert.Equal(expected, MathSpan.SumSquaredDelta<T>(a, b));
-                Assert.Equal(expected, MathSpan.SumSquaredDelta<T>(b, a));
+                AssertSumAndMean(a, b, expected);
+                AssertSumAndMean(b, a, expected);
                 a[i] = b[i] = T.Zero;
             }
+        }
+
+        static void AssertSumAndMean(ReadOnlySpan<T> left, ReadOnlySpan<T> right, T expected)
+        {
+            Assert.Equal(expected, MathSpan.SumSquaredDelta(left, right));
+            Assert.Equal(expected, MathSpan.MeanSquaredDelta(left, right));
         }
     }
 

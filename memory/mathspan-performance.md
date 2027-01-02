@@ -1,12 +1,29 @@
 # MathSpan on finite data
 
-**Discussion · 2 January 2027.** The owner explained that these routines originated in SharpNEAT, where non-finite values indicated an upstream error. The question is what [NaN propagation](numerics.md#mathspan-and-non-finite-values-in-net) costs callers with valid data. These are local experiments. No new API or implementation was agreed.
+**Discussion · 2 January 2027.** The owner explained that these routines originated in SharpNEAT, where non-finite values indicated an upstream error. The question is what [NaN propagation](numerics.md#mathspan-and-non-finite-values-in-net) costs callers with valid data. These are local experiments. No new extrema API or implementation was agreed.
 
 ## Where checks run
 
 In [MathSpan](../Redzen/MathSpan.cs) at `2fc47b3`, `Min`, `Max` and `MinMax` check each float or double input vector and each scalar element for NaN. Infinities compare normally. [HistogramData](../Redzen/Numerics/HistogramData.cs) relies on propagation to reject non-finite samples by checking both outputs once. [DiscreteDistribution](../Redzen/Numerics/Distributions/DiscreteDistribution.cs) already validates weights before calling `Max`.
 
 `Clip` validates its bounds once. Ordinary binary sums, means, products and squared sums need no scan for special values. The [extra cost of MeanSquaredDelta for float](build-and-package.md#benchmark-setup-findings) comes from widening to double before subtraction and squaring. Even finite inputs can overflow a float square while the mean fits. For example, compare [2⁶⁴, 0] with [0, 0]. The mean is 2¹²⁷.
+
+## Scalar NFloat mean squared differences
+
+**Owner decision · 2 January 2027.** Keep `MeanSquaredDelta<NFloat>` scalar, as for [compensated sums](compensated-sums.md#non-finite-inputs-and-intermediate-overflow). Preserve finite means when an intermediate square or sum overflows. See the [examples and non-finite rules](numerics.md#mathspan-and-non-finite-values-in-net).
+
+On x86, reusing the Half loop with `double.CreateChecked` left two conversion calls per pair and took about 3.6 ns per pair on long spans. The [.NET 8 NFloat layout](https://github.com/dotnet/runtime/blob/v8.0.0/src/libraries/System.Private.CoreLib/src/System/Runtime/InteropServices/NFloat.cs) allows the 32-bit span to be read as floats without copying. Use the scalar tail of `MeanSquaredDeltaSingle` for the entire span. The JIT emits two scalar widening instructions and no calls inside that loop. On x64 keep the existing scalar sum and use the double retry when the total is infinite.
+
+| Windows .NET 8.0.34 | `cf7d492` | Scalar with overflow protection |
+| --- | ---: | ---: |
+| x86, 4 pairs | 7.4 ns/call | 9.9 ns/call |
+| x64, 4 pairs | 6.6 ns/call | 19.9 ns/call |
+| x86, 65,536 pairs | 0.65 ns/pair | 0.78 ns/pair |
+| x64, 65,536 pairs | 0.66 ns/pair | 0.66 ns/pair |
+
+**Reproduction.** Build Release, disable tiered compilation and compare the previous source under a different class name with the built library. Fill lengths 4, 17, 257 and 65,536 with `i % 24` against `i % 17`. Call directly for `2_000_000 / length` iterations, accumulating results and keeping the total alive. Alternate order for four warmups and 15 timed rounds. Take the median within each of three processes, then the median across processes. For the generated instructions set `DOTNET_JitDisasm=*SquaredDelta*`. These short timings are sensitive to code layout.
+
+**Scalar agreement.** For lengths 1–257 try 24 pairs of NFloat spans with offsets 3 and 1. Use alternating draws from `new Random(1524)` mapped with `2 * NextDouble() - 1`. Cycle through unmodified pairs, replacing a random left value with x, filling the left span with x/2 and replacing the first left value with 2²⁷. Use x = 2⁶⁴ for x86 or 2⁵¹² for x64. Sum squared differences of `NFloat.Value` in order in double precision. On infinity retry with differences divided by 65,536 and multiply the mean by 2³² before converting back. All 6,168 cases agreed in both orders in the [six configurations](compensated-sums.md#non-finite-inputs-and-intermediate-overflow).
 
 ## MinMax timings
 

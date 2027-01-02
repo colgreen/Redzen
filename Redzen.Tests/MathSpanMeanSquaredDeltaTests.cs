@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace Redzen;
@@ -67,6 +68,7 @@ public class MathSpanMeanSquaredDeltaTests
         Assert.Equal(Half.Zero, MathSpan.MeanSquaredDelta<Half>([], []));
         Assert.Equal(0f, MathSpan.MeanSquaredDelta<float>([], []));
         Assert.Equal(0d, MathSpan.MeanSquaredDelta<double>([], []));
+        Assert.Equal((NFloat)0, MathSpan.MeanSquaredDelta<NFloat>([], []));
         Assert.Equal(0m, MathSpan.MeanSquaredDelta<decimal>([], []));
         Assert.Equal(0, MathSpan.MeanSquaredDelta<int>([], []));
         Assert.Equal(0u, MathSpan.MeanSquaredDelta<uint>([], []));
@@ -101,6 +103,29 @@ public class MathSpanMeanSquaredDeltaTests
     }
 
     [Fact]
+    public void NFloatSquaresAndSumsCanExceedTheResultType()
+    {
+        // The square of x overflows, but half of that square fits.
+        int exponent = Environment.Is64BitProcess ? 512 : 64;
+        NFloat x = new(Math.ScaleB(1, exponent));
+        NFloat expected = new(Math.ScaleB(1, (2 * exponent) - 1));
+        Assert.Equal(expected, MathSpan.MeanSquaredDelta<NFloat>([x, 0], [0, 0]));
+        Assert.Equal(NFloat.PositiveInfinity, MathSpan.MeanSquaredDelta<NFloat>([x], [0]));
+
+        // Each square fits, but their sum overflows.
+        NFloat y = x / 2;
+        var a = Enumerable.Repeat(y, 16).ToArray();
+        Assert.Equal(y * y, MathSpan.MeanSquaredDelta<NFloat>(a, new NFloat[a.Length]));
+    }
+
+    [Fact]
+    public void NFloatAccumulatesSmallSquaresInDoublePrecision()
+    {
+        // At 4096 squared, adding one rounds away in single precision.
+        Assert.Equal(new NFloat(4_194_304.75), MathSpan.MeanSquaredDelta<NFloat>([4096, 1, 1, 1], [0, 0, 0, 0]));
+    }
+
+    [Fact]
     public void DecimalSquaresAndSumsCanExceedTheResultType()
     {
         const decimal x = 300_000_000_000_000m;
@@ -116,6 +141,7 @@ public class MathSpanMeanSquaredDeltaTests
         Assert.Throws<ArgumentException>(() => MathSpan.MeanSquaredDelta<Half>([], [Half.One]));
         Assert.Throws<ArgumentException>(() => MathSpan.MeanSquaredDelta<float>([1], []));
         Assert.Throws<ArgumentException>(() => MathSpan.MeanSquaredDelta<double>([1], [1, 2]));
+        Assert.Throws<ArgumentException>(() => MathSpan.MeanSquaredDelta<NFloat>([1], [1, 2]));
         Assert.Throws<ArgumentException>(() => MathSpan.MeanSquaredDelta<decimal>([1], [1, 2]));
     }
 }
