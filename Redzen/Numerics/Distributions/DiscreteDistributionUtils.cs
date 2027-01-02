@@ -1,44 +1,54 @@
 ﻿using System.Numerics;
+using System.Runtime.CompilerServices;
 using Redzen.Buffers;
 using Redzen.Random;
 
 namespace Redzen.Numerics.Distributions;
 
 /// <summary>
-/// Discrete distribution static utility methods.
+/// Bernoulli trials and uniform sampling without replacement.
 /// </summary>
+/// <remarks>
+/// Each Bernoulli trial uses one <see cref="IRandomSource.NextDouble"/> draw, even at zero and one.
+/// Very small probabilities can still be limited by the resolution of the random source.
+/// </remarks>
 public static class DiscreteDistributionUtils
 {
     /// <summary>
-    /// Sample from a binary/Bernoulli distribution with the given probability of sampling 'true'.
+    /// Take one Bernoulli sample with the given probability of returning <see langword="true"/>.
     /// </summary>
-    /// <typeparam name="T">Floating point data type.</typeparam>
-    /// <param name="probability">Probability of sampling boolean true.</param>
-    /// <param name="rng">Random number generator.</param>
-    /// <returns>A boolean random sample.</returns>
+    /// <typeparam name="T">The floating point type of the probability.</typeparam>
+    /// <param name="probability">A finite probability in [0, 1].</param>
+    /// <param name="rng">Random source.</param>
+    /// <returns><see langword="true"/> if the draw is less than
+    /// <paramref name="probability"/>, otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside [0, 1].</exception>
     public static bool SampleBernoulli<T>(
         T probability,
         IRandomSource rng)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
-        return rng.NextUnitInterval<T>() < probability;
+        double threshold = GetBernoulliThreshold(probability);
+        return rng.NextDouble() < threshold;
     }
 
     /// <summary>
-    /// Fill a span with samples from a binary/Bernoulli distribution with the given probability of sampling 'true'.
+    /// Fill a span with Bernoulli samples in the same order as repeated single draws.
     /// </summary>
-    /// <typeparam name="T">Floating point data type.</typeparam>
-    /// <param name="probability">Probability of sampling 'true'.</param>
+    /// <typeparam name="T">The floating point type of the probability.</typeparam>
+    /// <param name="probability">The probability of <see langword="true"/>. Must be finite and in [0, 1].</param>
     /// <param name="span">The span to fill with samples.</param>
     /// <param name="rng">Random source.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside [0, 1], even for an empty span.</exception>
     public static void SampleBernoulli<T>(
         T probability,
         Span<bool> span,
         IRandomSource rng)
         where T : struct, IBinaryFloatingPointIeee754<T>
     {
+        double threshold = GetBernoulliThreshold(probability);
         for(int i=0; i < span.Length; i++)
-            span[i] = rng.NextUnitInterval<T>() < probability;
+            span[i] = rng.NextDouble() < threshold;
     }
 
     /// <summary>
@@ -78,6 +88,24 @@ public static class DiscreteDistributionUtils
         SampleWithoutReplacement(numberOfOutcomes, sampleSpan, rng);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetBernoulliThreshold<T>(T probability)
+        where T : struct, IBinaryFloatingPointIeee754<T>
+    {
+        // NextHalf() has only 2,048 possible values. A probability of 1/4096 would
+        // succeed 1/2048 of the time. Compare in double precision for every type.
+        double threshold = double.CreateChecked(probability);
+        if(!(threshold >= 0.0 && threshold <= 1.0))
+            ThrowInvalidProbability(probability);
+
+        return threshold;
+    }
+
+    private static void ThrowInvalidProbability<T>(T probability)
+    {
+        throw new ArgumentOutOfRangeException(nameof(probability), probability, "The probability must be in [0, 1].");
+    }
+
     private static void ValidateCounts(int numberOfOutcomes, int numberOfSamples)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(numberOfOutcomes);
@@ -96,28 +124,36 @@ public static class DiscreteDistributionUtils
         if(sampleSpan.IsEmpty)
             return;
 
-        // Bound the stack buffer to 1 KiB. Every pooled position is initialised below.
+        // Bound the stack buffer to 1 KiB.
         const int stackLimit = 256;
-        using var rental = numberOfOutcomes > stackLimit ? new RentedArray<int>(numberOfOutcomes) : default;
-        Span<int> tmpSpan = numberOfOutcomes <= stackLimit ? stackalloc int[numberOfOutcomes] : rental.AsSpan();
-        for(int i = 0; i < numberOfOutcomes; i++)
-            tmpSpan[i] = i;
-
-        // Perform a Fisher–Yates shuffle over tmpSpan, but only for the number of items required for
-        // sampleSpan. I.e., we could complete the shuffle over the full length of tmpSpan, but we can
-        // improve performance by terminating early, once we have all the samples we require.
-        for(int i = 0; i < sampleSpan.Length; i++)
+        if(numberOfOutcomes <= stackLimit)
         {
-            // Select an index at random.
-            int idx = rng.Next(i, numberOfOutcomes);
-
-            // Swap elements i and idx.
-            int tmp = tmpSpan[i];
-            tmpSpan[i] = tmpSpan[idx];
-            tmpSpan[idx] = tmp;
+            ShuffleAndCopy(stackalloc int[numberOfOutcomes], sampleSpan, rng);
+            return;
         }
 
-        // Copy the samples into sampleSpan.
-        tmpSpan.Slice(0, sampleSpan.Length).CopyTo(sampleSpan);
+        using var rental = new RentedArray<int>(numberOfOutcomes);
+        ShuffleAndCopy(rental.AsSpan(), sampleSpan, rng);
+    }
+
+    private static void ShuffleAndCopy(
+        Span<int> outcomes,
+        Span<int> sampleSpan,
+        IRandomSource rng)
+    {
+        // Initialise every position, including when the buffer came from the pool.
+        for(int i = 0; i < outcomes.Length; i++)
+            outcomes[i] = i;
+
+        // Stop the Fisher–Yates shuffle once the requested prefix is complete.
+        for(int i = 0; i < sampleSpan.Length; i++)
+        {
+            int idx = rng.Next(i, outcomes.Length);
+            int tmp = outcomes[i];
+            outcomes[i] = outcomes[idx];
+            outcomes[idx] = tmp;
+        }
+
+        outcomes.Slice(0, sampleSpan.Length).CopyTo(sampleSpan);
     }
 }

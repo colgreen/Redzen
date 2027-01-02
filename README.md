@@ -122,6 +122,7 @@ For [weighted outcomes](#choose-an-operation-by-weight), the constructor no long
 - `BoolArray` throws `ArgumentNullException` for a null backing array and `ArgumentOutOfRangeException` if the bit count rounded up to a multiple of 32 exceeds `int.MaxValue`.
 - `DefaultRandomSeedSource(minConcurrencyLevel)` throws `ArgumentOutOfRangeException` above 1,024. The parameterless constructor caps its processor-based default at 1,024 generators. More callers can share the pool.
 - Uniform sampler constructors, factories and `UniformDistribution` span fills throw `ArgumentOutOfRangeException` for non-finite bounds, a negative `max` supplied alone or `min > max`. Equal bounds are valid. Static single-sample methods check bounds only in Debug builds.
+- Both `DiscreteDistributionUtils.SampleBernoulli` overloads throw `ArgumentOutOfRangeException` for NaN or a probability outside [0, 1]. The check runs before any draw or write, even for an empty span.
 - `DiscreteDistributionUtils.SampleUniformWithoutReplacement` throws `ArgumentOutOfRangeException` for negative counts or more than `Array.MaxLength` outcomes with a non-empty sample.
 
 ### Results that can change
@@ -143,6 +144,7 @@ Keep the Redzen version with any seed used for exact replay. Check saved sequenc
 - Scaled uniform samples can differ near an excluded upper endpoint or when subtracting finite bounds overflows.
 - `NextDoubleHighRes` now rounds once in integer arithmetic before assembling the bits of the `double`. On .NET 8 x64, ordinary samples can differ by one representable value. Very small samples that previously became zero can now be nonzero. After 16 consecutive zero words the method now reads another word, which can change subsequent draws.
 - `DiscreteDistribution<T>` takes one `NextDouble()` draw for every sample, for all weight types. It compares the draw against cumulative weights in double precision. Seeded results can change, especially for `Half` and `float`.
+- `DiscreteDistributionUtils.SampleBernoulli` also takes one `NextDouble()` draw per trial, including at probabilities zero and one. Seeded `Half` and `float` results can change. With the default source, a `Half` probability of 1 in 4,096 previously gave 1 in 2,048.
 
 ### Existing restrictions
 

@@ -73,6 +73,8 @@ For a consumer check, use a fresh .NET 8 console project with C# 12, only the lo
 
 When switching validation modes, check the build log for `RunPackageValidation`. The SDK can reuse the previous result after a change in command-line properties alone. With SDK 11.0.101, passing a fresh file path under ignored `tmp/` for `_ApiCompatValidatePackageSemaphoreFile` forced each comparison to run.
 
+**[Bernoulli trials](random-and-sampling.md#discrete-utility-coverage) · 2 January 2027.** Release built without warnings or errors, with 946 passes and the usual 4 GB skip. Both packaged overloads matched 43,485,984 integer reference trials each and the next word after 7,776 fills. Compare the top 53 bits of `NextULong()` with `ceil(p × 2⁵³)` using strict less-than. For XorShift use `NextUInt()` and 2³². For each generator, type and seed (0, 1, 42, `ulong.MaxValue`), use +0, −0, `Epsilon`, 1/4096, 0.1, 0.375, 0.5, the predecessor of one and one. For each probability, fill lengths 0–2, 31–33, 63–65, 257, 1,024 and 65,536 in order. The next word also matched the former `NextUnitInterval<T>()` sequence.
+
 **Package checks.** Inspect `Redzen/bin/Release/Redzen.17.0.0.nupkg` as a ZIP. It has one target, `lib/net8.0`, with a DLL and XML documentation, the README and standard NuGet metadata. The manifest has no runtime dependencies. The [example check](#single-package-release-baseline) used version `[17.0.0]` in a new project with a fresh restore folder. The restored package, DLL and XML matched the Release files by hash. The packaged README matched the checkout. Each of its three C# blocks ran independently and produced the baseline output.
 
 ### Behaviour compared with 16.0.0

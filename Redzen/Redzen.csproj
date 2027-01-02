@@ -35,6 +35,7 @@ Breaking changes and migration steps are covered in the README under "Upgrading 
 - Uniform sampler construction and span fills reject invalid bounds. Static single-sample methods check bounds only in Debug builds.
 - Check range, capacity and lifetime assumptions for binary search, circular buffers, histograms and streams. Incomplete Base64 integers throw ArgumentException.
 - Discrete sampling now uses one NextDouble() draw for all weight types. Check seeded replay for discrete distributions, legacy XorShift, stateless Box-Muller and scaled uniforms.
+- SampleBernoulli rejects NaN and probabilities outside [0, 1]. Each trial uses one NextDouble() draw, which can change seeded Half and float results.
 - NextDoubleHighRes corrects rounding for ordinary samples on .NET 8 x64 and for very small samples on all runtimes. Check saved sequences when upgrading.
 - Recheck compact integer counts, fixed-point ordering and parsing, and numerical results.
 
