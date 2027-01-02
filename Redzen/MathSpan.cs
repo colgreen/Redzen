@@ -12,15 +12,22 @@ namespace Redzen;
 public static class MathSpan
 {
     /// <summary>
-    /// Clip (limit) the values in a span to be within some defined interval.
-    /// For example, if an interval of [0, 1] is specified, values less than 0 are set to 0, and values greater than 1 are set to 1.
+    /// Clip the elements of a span in place to the inclusive interval
+    /// from <paramref name="min"/> to <paramref name="max"/>.
     /// </summary>
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">Span containing the elements to clip.</param>
     /// <param name="min">Minimum value.</param>
     /// <param name="max">Maximum value.</param>
-    /// <exception cref="ArgumentException">The minimum exceeds the maximum or either bound is NaN.</exception>
-    /// <remarks>NaN elements in the span remain NaN.</remarks>
+    /// <remarks>
+    /// NaN elements remain NaN. Infinite elements are clipped to the interval.
+    /// The bounds may be equal or infinite. For example, use positive infinity as
+    /// the upper bound to clip only values below <paramref name="min"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The minimum exceeds the maximum or either bound is NaN. This check runs
+    /// before any elements are written and applies even to an empty span.
+    /// </exception>
     public static void Clip<T>(Span<T> s, T min, T max)
         where T : struct, INumber<T>
     {

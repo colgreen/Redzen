@@ -87,11 +87,15 @@ All 230 MathSpan, FloatUtils, HistogramData, CircularBufferWithStats and PrimeUt
 
 ### MathSpan and non-finite values in .NET
 
-**Owner decision · 2 January 2027.** Keep ordinary floating-point arithmetic in `Sum`, `Mean`, `Multiply`, `SumOfSquares` and `SumSquaredDelta`. The [XML comments](../Redzen/MathSpan.cs) and [non-finite tests](../Redzen.Tests/MathSpanNonFiniteTests.cs) describe the existing results without adding checks to the loops. Review `Clip`, the compensated methods, `MeanSquaredDelta`, extrema and medians separately. Their existing contracts still apply.
+**Owner decision · 2 January 2027.** Keep ordinary floating-point arithmetic in `Sum`, `Mean`, `Multiply`, `SumOfSquares` and `SumSquaredDelta`. The [XML comments](../Redzen/MathSpan.cs) and [non-finite tests](../Redzen.Tests/MathSpanNonFiniteTests.cs) describe the existing results without adding checks to the loops.
 
 **Examples.** For [−∞, +∞], the sum and mean are NaN but the sum of squares is +∞. Subtracting two infinities of the same sign gives NaN, as does multiplying an infinity by zero. A span of 65,536 Half values with one +∞ and otherwise zeros has a NaN mean because the length also converts to infinity. On .NET 8.0.34 all 59 MathSpan tests passed with 256-bit vectors, 128-bit vectors and hardware intrinsics disabled. The 22 compiled MathSpan method bodies matched the pre-edit Release build byte for byte.
 
-SharpNEAT expected finite inputs. The [finite-input timings](mathspan-performance.md) separate the cost of checking for NaNs from the choice of vector instructions and the cost of widening arithmetic.
+**Clipping · 2 January 2027.** The owner kept the existing `Clip` behaviour. Check the bounds once before writing, even for an empty span. Reject NaN or reversed bounds. Equal and infinite bounds are valid. Clipping [NaN, −∞, −1, 2, +∞] to [0, +∞] gives [NaN, 0, 0, 2, +∞]. The [tests](../Redzen.Tests/MathSpanClipTests.cs) compare valid intervals with scalar `T.Clamp` for Half, float and double. The Release method bodies match `f4cde65`.
+
+**Zero signs.** The clipping tests check numerical equality. On Windows x64, fill `Vector<double>.Count + 1` elements with −0 and clip to [+0, +∞]. With 256-bit vectors .NET 8.0.34 retained all negative zeros. On .NET 9.0.23, 10.0.16 and 11.0.1 the vector became positive zeros and the scalar tail retained −0. No guarantee about the sign of a zero tie was added.
+
+**Still to review.** The compensated methods, `MeanSquaredDelta`, extrema and medians retain their existing contracts. SharpNEAT expected finite inputs. The [finite-input timings](mathspan-performance.md) separate the cost of checking for NaNs from the choice of vector instructions and the cost of widening arithmetic.
 
 **Design discussion · 2 January 2027.** On Windows x64, reducing `[3, NaN, 1]` with [scalar generic maths](https://learn.microsoft.com/en-us/dotnet/standard/floating-point#minimum-and-maximum) gave (NaN, NaN) for `T.Min` and `T.Max`, and (1, 3) for `T.MinNumber` and `T.MaxNumber`. LINQ gave (NaN, 3) because it orders NaN below every number. This held for Half, float and double on .NET 8.0.34, 9.0.23, 10.0.16 and 11.0.1. Ignoring NaNs still includes infinities.
 

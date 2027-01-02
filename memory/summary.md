@@ -6,7 +6,7 @@ Redzen is a general-purpose C# library extracted in part from SharpNEAT for reus
 
 **API break.** Recompile callers of [DiscreteDistribution<T>](random-and-sampling.md#discrete-outcomes). The constructors copy relative weights and labels from read-only spans. `Weights` replaces `Probabilities`. Only all-zero weights trigger the uniform fallback. The [upgrade guide](../README.md#upgrading-from-1600) also covers [compensated arithmetic](../README.md#compensated-sums-and-means), [migration](../README.md#breaking-changes-and-migration) and [seeded replay](../README.md#replaying-a-seed). See the [package comparison](build-and-package.md#redzen-1700).
 
-**MathSpan review.** The [non-finite behaviour of ordinary arithmetic](numerics.md#mathspan-and-non-finite-values-in-net) is documented and tested. The owner left clipping, compensation, mean squared differences, extrema and medians for later discussion.
+**MathSpan review.** The [non-finite behaviour of ordinary arithmetic and clipping](numerics.md#mathspan-and-non-finite-values-in-net) is documented and tested. Compensation, mean squared differences, extrema and medians remain open for discussion.
 
 ## Finding your way
 
