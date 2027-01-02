@@ -44,6 +44,10 @@ The .NET 8 JIT here emitted `vminps` and `vmaxps` for ordinary float vector oper
 
 ## What a caller can rely on
 
+**Zero ties · 2 January 2027.** The owner accepted either sign when both signs of zero tie. With eight +0 values followed by eight −0 values, `Min` and `Max` agreed with the two outputs of `MinMax`. For float and double on Windows x64 with 128-bit or 256-bit vectors, .NET 8.0.34 gave (−0, −0). On .NET 9.0.23, 10.0.16 and 11.0.1 the same assembly gave (−0, +0). Disabling intrinsics gave (+0, +0) throughout. Half and NFloat gave (+0, +0) in every configuration. The x86 .NET 8 results matched x64.
+
+**Numerical check.** For each type and configuration above, compare all four results with a scalar scan that propagates NaN. For offsets 0, 1 and 3 and lengths 1–65, surround each span with NaNs. Fill with `new Random(1524)` draws from `Next(-1000, 1001)`. At each position try NaN, +∞ and −∞ separately. For lengths of at least three, follow −∞ with +∞, then add a NaN after both, wrapping the indices. Also check constant spans of each special value and a span of maximum finite values ending with the minimum finite value. All 33,132 cases per type and configuration agreed.
+
 The owner raised portability across unknown runtimes and instruction sets. Even on one machine the reduction order matters. Try the v16 double `Min` loop using `Vector.MinNative` on .NET 10 and 11, or the original `Vector.Min` on .NET 8. For `[0, -42, 2, 3, 4, NaN, 6]` and the same span with 7 appended, the unchecked results on this x64 machine were −42 then 0 with 256-bit vectors, 0 then 0 with 128-bit vectors and −42 both times with intrinsics disabled. At eight elements the 256-bit path starts and NaN replaces −42 in its lane. Keeping Redzen's input checks gave NaN throughout, including with native instructions.
 
 An unchecked extrema API could require NaN-free input, accept infinities and leave the sign of a zero tie unspecified. This is different from ignoring NaNs, which would require −42 in both examples. The choice of instructions can remain internal. No public name or contract has been agreed for such a variant.

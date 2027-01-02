@@ -192,8 +192,8 @@ public class MathSpanSingleTests
         PointwiseMinMax(a, out float expectedMin, out float expectedMax);
         MathSpan.MinMax(a, out float actualMin, out float actualMax);
 
-        actualMin.Should().BeApproximately(expectedMin, 10);
-        actualMax.Should().BeApproximately(expectedMax, 10);
+        actualMin.Should().Be(expectedMin);
+        actualMax.Should().Be(expectedMax);
     }
 
     private static void MeanSquaredDelta_Inner(UniformDistributionSampler sampler, int len)

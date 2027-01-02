@@ -70,6 +70,11 @@ public static class MathSpan
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
     /// <returns>The minimum value, or NaN if any element is NaN.</returns>
+    /// <remarks>
+    /// Negative infinity is less than every finite value and positive infinity is greater.
+    /// If positive and negative zero tie for the minimum, either sign may be returned.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The span is empty.</exception>
     public static T Min<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
@@ -133,6 +138,11 @@ public static class MathSpan
     /// <typeparam name="T">Span numeric element type.</typeparam>
     /// <param name="s">The span.</param>
     /// <returns>The maximum value, or NaN if any element is NaN.</returns>
+    /// <remarks>
+    /// Negative infinity is less than every finite value and positive infinity is greater.
+    /// If positive and negative zero tie for the maximum, either sign may be returned.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The span is empty.</exception>
     public static T Max<T>(ReadOnlySpan<T> s)
         where T : struct, INumber<T>
     {
@@ -197,6 +207,11 @@ public static class MathSpan
     /// <param name="s">The span.</param>
     /// <param name="min">The minimum value, or NaN if any element is NaN.</param>
     /// <param name="max">The maximum value, or NaN if any element is NaN.</param>
+    /// <remarks>
+    /// Negative infinity is less than every finite value and positive infinity is greater.
+    /// If positive and negative zero tie for either result, that result may have either sign.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The span is empty.</exception>
     public static void MinMax<T>(ReadOnlySpan<T> s, out T min, out T max)
         where T : struct, INumber<T>
     {
@@ -558,74 +573,98 @@ public static class MathSpan
     }
 
     /// <summary>
-    /// Returns the median value in a span of sorted values.
+    /// Returns the median of a span of sorted integers.
     /// </summary>
-    /// <typeparam name="T">Span numeric element type.</typeparam>
-    /// <param name="s">The span.</param>
-    /// <returns>The median of the provided values.</returns>
+    /// <typeparam name="T">Integer element type.</typeparam>
+    /// <param name="s">The span, sorted in ascending or descending order.</param>
+    /// <returns>The middle value for an odd length, or the mean of the two middle values for an even length.</returns>
     /// <remarks>
-    /// The span elements must be sorted such that the median element(s) are in the middle of the span. The
-    /// sort order can be ascending or descending. If the elements are not sorted then this method will not
-    /// throw an exception, but it will give an arbitrary result that is not the median.
+    /// Only the middle one or two elements are read. The sort order is not checked.
+    /// The exact median is rounded once to the nearest <see cref="double"/>, with ties to even.
+    /// Overflow gives infinity of the same sign.
     /// </remarks>
+    /// <exception cref="ArgumentException">The span is empty.</exception>
     public static double MedianOfSortedIntegers<T>(ReadOnlySpan<T> s)
         where T : struct, IBinaryInteger<T>
     {
         if(s.Length == 0) throw new ArgumentException("The span must contain at least one element.", nameof(s));
 
-        if(s.Length == 1)
-            return double.CreateChecked(s[0]);
+        int mid = s.Length >> 1;
+        T right = s[mid];
+        if((s.Length & 1) != 0)
+            return ScaleIntegerToDouble(right, halve: false);
 
-        if(s.Length % 2 == 0)
+        T left = s[mid - 1];
+        if(left.GetByteCount() <= sizeof(ulong) && right.GetByteCount() <= sizeof(ulong))
         {
-            // There are an even number of values. The values are already sorted so we
-            // simply take the mean of the two central values.
-            int idx = s.Length >> 1;
-            T left = s[idx - 1];
-            T right = s[idx];
+            // Add exactly before converting so opposite signs can cancel. The sum
+            // needs at most 65 bits. A direct Int128 to double conversion can round
+            // twice on .NET 8 for magnitudes above long.MaxValue.
+            Int128 sum = Int128.CreateChecked(left) + Int128.CreateChecked(right);
 
-            // Any pair of 64-bit integers fits in Int128. Add before converting
-            // so cancellation is exact and an odd sum rounds only once.
-            if(left.GetByteCount() <= sizeof(ulong) && right.GetByteCount() <= sizeof(ulong))
-                return (double)(Int128.CreateChecked(left) + Int128.CreateChecked(right)) * 0.5;
-
-            return HalfIntegerSum(BigInteger.CreateChecked(left) + BigInteger.CreateChecked(right));
+            // sum = high * 2^32 + low, including for negative sums. Both parts
+            // fit exactly in double, so only the addition rounds. Halving is exact.
+            const double twoTo32 = 1L << 32;
+            long high = (long)(sum >> 32);
+            uint low = unchecked((uint)sum);
+            return ((high * twoTo32) + low) * 0.5;
         }
 
-        // Odd number of values. Return the middle value.
-        // Note. bit shift right by one bit results in integer division by two with the fraction part truncated, e.g. 3/2 = 1.
-        return double.CreateChecked(s[s.Length >> 1]);
+        BigInteger total = BigInteger.CreateChecked(left) + BigInteger.CreateChecked(right);
+        return ScaleIntegerToDouble(total, halve: true);
     }
 
-    private static double HalfIntegerSum(BigInteger sum)
+    // Round a single middle value or half the exact sum of the middle pair.
+    private static double ScaleIntegerToDouble<T>(T value, bool halve)
+        where T : struct, IBinaryInteger<T>
     {
-        // For larger integers convert the leading word and scale it, retaining a
-        // sticky bit so the conversion to double rounds correctly at a halfway point.
-        BigInteger magnitude = BigInteger.Abs(sum);
-        long bits = magnitude.GetBitLength();
+        // A BigInteger's bit count can exceed int.MaxValue.
+        long bits = typeof(T) == typeof(BigInteger)
+            ? BigInteger.CreateChecked(value).GetBitLength()
+            : value.GetShortestBitLength();
+
+        // Converting via a signed long rounds once, even for a BigInteger
+        // whose direct conversion to double would discard low bits.
+        if(bits <= 63)
+        {
+            double result = long.CreateChecked(value);
+            return halve ? result * 0.5 : result;
+        }
+
+        // Beyond 1025 bits even half the magnitude is too large for a finite double.
         if(bits > 1025)
-            return sum.Sign < 0 ? double.NegativeInfinity : double.PositiveInfinity;
+            return T.IsNegative(value) ? double.NegativeInfinity : double.PositiveInfinity;
 
-        int shift = Math.Max(0, (int)bits - 64);
-        ulong word = (ulong)(magnitude >> shift);
-        if(shift > 0 && (magnitude & ((BigInteger.One << shift) - 1)) != 0)
-            word |= 1;
+        // Keep enough bits for a double's 53-bit significand plus rounding bits.
+        // Using a signed long avoids the .NET 8 ulong conversion's double rounding.
+        int shift = (int)bits - 63;
+        long leading = long.CreateChecked(value >> shift);
 
-        double result = Math.ScaleB(word, shift - 1);
-        return sum.Sign < 0 ? -result : result;
+        // If the shift discards any 1 bit, value / 2^shift lies strictly between
+        // leading and leading + 1. At this magnitude every midpoint between doubles
+        // is an even integer. Setting the low bit (the sticky bit) picks the odd
+        // endpoint, keeping the value on the correct side of the midpoint for either sign.
+        if(T.TrailingZeroCount(value) < T.CreateChecked(shift))
+            leading |= 1;
+
+        // Convert once, then undo the shift and apply the requested scale together.
+        // For example, a sum of 2^1024 overflows double but its half, 2^1023, fits.
+        return Math.ScaleB(leading, halve ? shift - 1 : shift);
     }
 
     /// <summary>
-    /// Returns the median value in a span of sorted values.
+    /// Returns the median of a span of sorted floating-point values.
     /// </summary>
-    /// <typeparam name="T">Span numeric element type.</typeparam>
-    /// <param name="s">The span.</param>
-    /// <returns>The median of the provided values.</returns>
+    /// <typeparam name="T">Floating-point element type.</typeparam>
+    /// <param name="s">The span, sorted in ascending or descending order.</param>
+    /// <returns>The middle value for an odd length, or the mean of the two middle values for an even length.</returns>
     /// <remarks>
-    /// The span elements must be sorted such that the median element(s) are in the middle of the span. The
-    /// sort order can be ascending or descending. If the elements are not sorted then this method will not
-    /// throw an exception, but it will give an arbitrary result that is not the median.
+    /// Only the middle one or two elements are read. The sort order is not checked.
+    /// NaNs count towards the span length, so the median of <c>[NaN, 1, 3]</c> is 1.
+    /// The result is NaN if a middle value is NaN or the middle pair contains opposite infinities.
+    /// Otherwise, a middle infinity gives infinity of the same sign.
     /// </remarks>
+    /// <exception cref="ArgumentException">The span is empty.</exception>
     public static T MedianOfSorted<T>(ReadOnlySpan<T> s)
         where T : struct, IFloatingPoint<T>
     {

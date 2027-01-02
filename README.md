@@ -127,7 +127,8 @@ For [weighted outcomes](#choose-an-operation-by-weight), the constructor no long
 
 ### Results that can change
 
-- `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. Filter NaNs first to ignore them. Recheck exact results for even-length medians and `MeanSquaredDelta` after changes to precision and overflow handling.
+- `MathSpan.Min`, `Max` and both outputs of `MinMax` propagate NaN. Filter NaNs first to ignore them.
+- `MathSpan.MedianOfSortedIntegers` rounds the exact median once to the nearest `double`, with ties to even. Results can change even for a single large middle value. Recheck exact results for even-length floating-point medians and `MeanSquaredDelta` after changes to precision and overflow handling.
 - `MathSpan.Mean<decimal>` avoids overflow of the intermediate sum. `CircularBufferWithStats<T>` now maintains a compensated running sum and recalculates it after removing a non-finite value.
 - Histogram counts and lookups now agree at bin boundaries. The maximum belongs to the last bin. Automatic sizing can produce an extra bin at perfect cubes, for example eight bins for 64 non-constant samples, up from seven.
 - Histograms now accept finite samples even when `Max - Min` overflows. If you request a single bin in this case, `Increment` is `double.PositiveInfinity`. Use `Min` and `Max` for the finite bounds.
